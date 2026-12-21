@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Data\HomeCareCatalog;
 use App\Services\AiAgentService;
 use App\Services\TriageService;
 use Illuminate\Support\Facades\Auth;
@@ -30,6 +31,36 @@ class HealthConsultation extends Component
     public string $consultantReply = '';
     public string $queueFilter = 'ALL'; // 'ALL' | 'ESCALATED' | 'RESOLVED'
 
+    // Mode kerja: Agent AI vs Katalog Mandiri (tanpa AI)
+    public string $workspaceMode = 'agent'; // 'agent' | 'catalog'
+    public string $catalogSearch = '';
+    public string $catalogUrgencyFilter = 'ALL'; // 'ALL' | 'LOW' | 'MEDIUM' | 'HIGH'
+    public string $selectedConditionSlug = 'demam-ringan';
+
+    public function setWorkspaceMode(string $mode): void
+    {
+        $this->workspaceMode = in_array($mode, ['agent', 'catalog'], true) ? $mode : 'agent';
+    }
+
+    public function setCatalogUrgencyFilter(string $level): void
+    {
+        $this->catalogUrgencyFilter = in_array($level, ['ALL', 'LOW', 'MEDIUM', 'HIGH'], true) ? $level : 'ALL';
+    }
+
+    public function selectCondition(string $slug): void
+    {
+        $exists = collect(HomeCareCatalog::conditions())->contains('slug', $slug);
+        if ($exists) {
+            $this->selectedConditionSlug = $slug;
+        }
+    }
+
+    public function consultConditionWithAgent(string $title): void
+    {
+        $this->symptom = "Saya mengalami {$title}. Mohon panduan pencegahan awal dan tanda bahaya yang perlu diperhatikan.";
+        $this->workspaceMode = 'agent';
+    }
+
     public function switchAuthMode(string $mode): void
     {
         $this->authMode = in_array($mode, ['login', 'register'], true) ? $mode : 'login';
@@ -57,10 +88,7 @@ class HealthConsultation extends Component
         }
 
         request()->session()->regenerate();
-        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId', 'queueFilter']);
-        $this->urgencyLevel = 'LOW';
-        $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
-        $this->status = 'AI_ASSISTED';
+        $this->resetWorkspaceState();
     }
 
     public function login(): void
@@ -89,7 +117,7 @@ class HealthConsultation extends Component
 
         RateLimiter::clear($key);
         request()->session()->regenerate();
-        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId', 'queueFilter']);
+        $this->resetWorkspaceState();
     }
 
     public function register(): void
@@ -130,10 +158,7 @@ class HealthConsultation extends Component
         RateLimiter::clear($key);
         Auth::loginUsingId($userId);
         request()->session()->regenerate();
-        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId', 'queueFilter']);
-        $this->urgencyLevel = 'LOW';
-        $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
-        $this->status = 'AI_ASSISTED';
+        $this->resetWorkspaceState();
     }
 
     public function logout(): void
@@ -141,8 +166,28 @@ class HealthConsultation extends Component
         Auth::logout();
         request()->session()->invalidate();
         request()->session()->regenerateToken();
-        $this->reset(['consultationId', 'symptom', 'consultantReply', 'authError', 'queueFilter']);
+        $this->resetWorkspaceState();
+        $this->authError = '';
+    }
+
+    private function resetWorkspaceState(): void
+    {
+        $this->reset([
+            'name',
+            'email',
+            'password',
+            'password_confirmation',
+            'consultationId',
+            'symptom',
+            'consultantReply',
+            'queueFilter',
+            'catalogSearch',
+            'catalogUrgencyFilter',
+        ]);
+        $this->workspaceMode = 'agent';
+        $this->selectedConditionSlug = 'demam-ringan';
         $this->urgencyLevel = 'LOW';
+        $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
         $this->status = 'AI_ASSISTED';
     }
 
@@ -328,6 +373,7 @@ class HealthConsultation extends Component
             return;
         }
 
+        $this->workspaceMode = 'agent';
         $this->consultationId = $consultation->id;
         $this->urgencyLevel = $consultation->urgency_level;
         $this->status = $consultation->status;
@@ -375,16 +421,51 @@ class HealthConsultation extends Component
         $summaryText = '';
         if ($this->consultationId && $messages->isNotEmpty()) {
             $lines = [
-                "Ringkasan Triase CekSehat",
+                'Ringkasan Triase CekSehat',
                 "Level: {$this->urgencyLevel} ({$this->urgencyLabel})",
                 "Status: {$this->status}",
-                "---",
+                '---',
             ];
             foreach ($messages as $m) {
                 $role = strtoupper($m->sender_role);
                 $lines[] = "[{$role}] {$m->content}";
             }
             $summaryText = implode("\n", $lines);
+        }
+
+        $allConditions = HomeCareCatalog::conditions();
+        $keyword = Str::lower(trim($this->catalogSearch));
+
+        $conditions = array_values(array_filter($allConditions, function (array $item) use ($keyword): bool {
+            $matchesLevel = $this->catalogUrgencyFilter === 'ALL' || $item['urgency'] === $this->catalogUrgencyFilter;
+            if (! $matchesLevel) {
+                return false;
+            }
+            if ($keyword === '') {
+                return true;
+            }
+            $haystack = Str::lower($item['title'] . ' ' . $item['summary'] . ' ' . $item['red_flags']);
+            return str_contains($haystack, $keyword);
+        }));
+
+        $activeCondition = collect($conditions)->firstWhere('slug', $this->selectedConditionSlug)
+            ?? ($conditions[0] ?? collect($allConditions)->firstWhere('slug', $this->selectedConditionSlug) ?? $allConditions[0]);
+
+        $conditionSummaryText = '';
+        if (! empty($activeCondition)) {
+            $supports = collect($activeCondition['home_supports'])
+                ->map(fn ($s) => "- {$s['name']}: {$s['prep']} (Catatan: {$s['caution']})")
+                ->implode("\n");
+            $steps = collect($activeCondition['first_steps'])->map(fn ($s) => "- {$s}")->implode("\n");
+            $conditionSummaryText = implode("\n", [
+                "Panduan Mandiri CekSehat: {$activeCondition['title']} [{$activeCondition['urgency']}]",
+                $activeCondition['summary'],
+                'Langkah Awal:',
+                $steps,
+                'Dukungan Rumah:',
+                $supports,
+                "Red flags: {$activeCondition['red_flags']}",
+            ]);
         }
 
         return view('livewire.health-consultation', [
@@ -394,6 +475,10 @@ class HealthConsultation extends Component
             'isConsultant' => $isConsultant,
             'queueCounts' => $queueCounts,
             'summaryText' => $summaryText,
+            'conditions' => $conditions,
+            'activeCondition' => $activeCondition,
+            'conditionSummaryText' => $conditionSummaryText,
+            'emergencyKit' => HomeCareCatalog::emergencyKit(),
         ]);
     }
 }
