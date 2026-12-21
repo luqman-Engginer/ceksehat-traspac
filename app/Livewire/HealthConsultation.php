@@ -28,12 +28,18 @@ class HealthConsultation extends Component
     public string $authError = '';
 
     public string $consultantReply = '';
+    public string $queueFilter = 'ALL'; // 'ALL' | 'ESCALATED' | 'RESOLVED'
 
     public function switchAuthMode(string $mode): void
     {
         $this->authMode = in_array($mode, ['login', 'register'], true) ? $mode : 'login';
         $this->authError = '';
         $this->resetValidation();
+    }
+
+    public function setQueueFilter(string $filter): void
+    {
+        $this->queueFilter = in_array($filter, ['ALL', 'ESCALATED', 'RESOLVED'], true) ? $filter : 'ALL';
     }
 
     public function loginDemo(string $email): void
@@ -51,7 +57,7 @@ class HealthConsultation extends Component
         }
 
         request()->session()->regenerate();
-        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId']);
+        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId', 'queueFilter']);
         $this->urgencyLevel = 'LOW';
         $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
         $this->status = 'AI_ASSISTED';
@@ -83,7 +89,7 @@ class HealthConsultation extends Component
 
         RateLimiter::clear($key);
         request()->session()->regenerate();
-        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId']);
+        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId', 'queueFilter']);
     }
 
     public function register(): void
@@ -124,7 +130,7 @@ class HealthConsultation extends Component
         RateLimiter::clear($key);
         Auth::loginUsingId($userId);
         request()->session()->regenerate();
-        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId']);
+        $this->reset(['name', 'email', 'password', 'password_confirmation', 'consultationId', 'queueFilter']);
         $this->urgencyLevel = 'LOW';
         $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
         $this->status = 'AI_ASSISTED';
@@ -135,7 +141,7 @@ class HealthConsultation extends Component
         Auth::logout();
         request()->session()->invalidate();
         request()->session()->regenerateToken();
-        $this->reset(['consultationId', 'symptom', 'consultantReply', 'authError']);
+        $this->reset(['consultationId', 'symptom', 'consultantReply', 'authError', 'queueFilter']);
         $this->urgencyLevel = 'LOW';
         $this->status = 'AI_ASSISTED';
     }
@@ -335,19 +341,28 @@ class HealthConsultation extends Component
     public function render()
     {
         $guides = DB::table('health_guides')->orderBy('id')->get();
+        $isConsultant = Auth::check() && Auth::user()->email === 'konsultan@demo.id';
 
         $consultations = collect();
+        $queueCounts = ['ALL' => 0, 'ESCALATED' => 0, 'RESOLVED' => 0];
 
         if (Auth::check()) {
-            $query = DB::table('consultations')->orderByDesc('updated_at');
+            $baseQuery = DB::table('consultations');
 
-            if (Auth::user()->email === 'konsultan@demo.id') {
-                $query->whereIn('status', ['ESCALATED', 'RESOLVED']);
+            if ($isConsultant) {
+                $baseQuery->whereIn('status', ['ESCALATED', 'RESOLVED']);
+                $queueCounts['ALL'] = (clone $baseQuery)->count();
+                $queueCounts['ESCALATED'] = (clone $baseQuery)->where('status', 'ESCALATED')->count();
+                $queueCounts['RESOLVED'] = (clone $baseQuery)->where('status', 'RESOLVED')->count();
+
+                if ($this->queueFilter !== 'ALL') {
+                    $baseQuery->where('status', $this->queueFilter);
+                }
             } else {
-                $query->where('user_id', Auth::id());
+                $baseQuery->where('user_id', Auth::id());
             }
 
-            $consultations = $query->get();
+            $consultations = $baseQuery->orderByDesc('updated_at')->get();
         }
 
         $messages = (Auth::check() && $this->consultationId)
@@ -357,10 +372,28 @@ class HealthConsultation extends Component
                 ->get()
             : collect();
 
+        $summaryText = '';
+        if ($this->consultationId && $messages->isNotEmpty()) {
+            $lines = [
+                "Ringkasan Triase CekSehat",
+                "Level: {$this->urgencyLevel} ({$this->urgencyLabel})",
+                "Status: {$this->status}",
+                "---",
+            ];
+            foreach ($messages as $m) {
+                $role = strtoupper($m->sender_role);
+                $lines[] = "[{$role}] {$m->content}";
+            }
+            $summaryText = implode("\n", $lines);
+        }
+
         return view('livewire.health-consultation', [
             'guides' => $guides,
             'consultations' => $consultations,
             'messages' => $messages,
+            'isConsultant' => $isConsultant,
+            'queueCounts' => $queueCounts,
+            'summaryText' => $summaryText,
         ]);
     }
 }
