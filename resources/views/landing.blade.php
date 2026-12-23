@@ -9,340 +9,255 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-        .bg-grid {
-            background-image:
-                linear-gradient(to right, rgba(37, 99, 235, 0.05) 1px, transparent 1px),
-                linear-gradient(to bottom, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
-            background-size: 36px 36px;
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            background: radial-gradient(circle at 50% 0%, #eef2ff 0%, #dbeafe 45%, #e2e8f0 100%);
+        }
+        .glass-frame {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.80), rgba(239, 246, 255, 0.65));
+            backdrop-filter: blur(18px);
         }
     </style>
 </head>
-<body class="min-h-screen bg-white text-slate-900 antialiased">
-
-    {{-- Navbar --}}
-    <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
+<body class="min-h-screen text-slate-900 antialiased">
+    {{-- Top Navbar --}}
+    <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-md">
         <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-            <a href="{{ route('landing') }}" class="flex items-center gap-2.5 group">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-sm font-extrabold text-white shadow-sm shadow-blue-600/30 transition group-hover:scale-105">
-                    CS
+            <a href="{{ route('landing') }}" class="flex items-center gap-2.5">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm shadow-blue-600/20">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 21s-6.5-4.35-9-8.5C1.2 9.4 3.1 5.5 7 5.5c2.1 0 3.7 1.1 5 2.7 1.3-1.6 2.9-2.7 5-2.7 3.9 0 5.8 3.9 4 7-2.5 4.15-9 8.5-9 8.5Z" opacity="0.22" fill="currentColor" stroke="none"/>
+                        <path d="M3.5 12.5h4l2-4.5 3 8.5 2-4h5"/>
+                    </svg>
                 </span>
-                <div>
-                    <span class="block text-sm font-bold tracking-tight text-slate-900">CekSehat</span>
-                    <span class="block text-[10px] font-medium uppercase tracking-wider text-blue-600">Triage System</span>
-                </div>
+                <span class="text-sm font-extrabold tracking-tight text-slate-900">CEKSEHAT</span>
             </a>
 
-            <nav class="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex">
-                <a href="#cara-kerja" class="transition hover:text-blue-600">Cara Kerja</a>
-                <a href="#fitur" class="transition hover:text-blue-600">Fitur</a>
-                <a href="#tingkat-urgensi" class="transition hover:text-blue-600">Skala Triase</a>
+            <nav class="hidden items-center gap-7 text-xs font-semibold uppercase tracking-wider text-slate-600 md:flex">
+                <a href="#preview" class="transition hover:text-blue-600">Preview</a>
+                <a href="#layanan" class="transition hover:text-blue-600">Layanan</a>
+                <a href="#alur" class="transition hover:text-blue-600">Alur Triase</a>
             </nav>
 
             <a
                 href="{{ route('consultation') }}"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 hover:shadow-md"
+                class="rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-600"
             >
                 Mulai Konsultasi
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                </svg>
             </a>
         </div>
     </header>
 
-    {{-- Hero Section --}}
-    <section class="relative overflow-hidden bg-grid">
-        <div class="pointer-events-none absolute -top-24 right-0 h-80 w-80 rounded-full bg-blue-100/70 blur-3xl"></div>
-        <div class="pointer-events-none absolute bottom-0 left-0 h-64 w-64 rounded-full bg-sky-100/60 blur-3xl"></div>
+    {{-- Centerpiece Hero --}}
+    <section class="mx-auto max-w-6xl px-4 pb-16 pt-12 text-center sm:px-6 md:pt-16">
+        <span class="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/85 px-3.5 py-1 text-[11px] font-semibold text-blue-700">
+            Traspac Competition 2027 • Triase Preventif
+        </span>
 
-        <div class="relative mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 md:pb-24 md:pt-18">
-            <div class="grid items-center gap-12 lg:grid-cols-12">
-                {{-- Left Copy --}}
-                <div class="lg:col-span-6">
-                    <span class="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-blue-700">
-                        <span class="h-1.5 w-1.5 rounded-full bg-blue-600"></span>
-                        Preventif • Deteksi Red Flags • Eskalasi Cepat
-                    </span>
+        <h1 class="mx-auto mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+            Bersih, Terarah, dan Komprehensif untuk Cek Gejala Awal
+        </h1>
 
-                    <h1 class="mt-5 text-4xl font-extrabold leading-[1.12] tracking-tight text-slate-900 sm:text-5xl">
-                        Kenali gejala awal dengan <span class="text-blue-600">tenang & terarah</span>.
-                    </h1>
+        <p class="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+            Panduan pencegahan mandiri, deteksi tanda bahaya (<em>red flags</em>) otomatis, katalog dukungan rumah tanpa AI,
+            serta eskalasi ke antrean konsultan dalam satu ruang kerja.
+        </p>
 
-                    <p class="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-                        CekSehat membantu masyarakat memahami keluhan ringan, menerapkan langkah pencegahan di rumah,
-                        dan mendeteksi tanda bahaya secara otomatis untuk segera diteruskan ke konsultan.
-                    </p>
-
-                    <div class="mt-8 flex flex-wrap items-center gap-3">
-                        <a
-                            href="{{ route('consultation') }}"
-                            class="inline-flex items-center justify-center rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-md"
-                        >
-                            Cek Gejala Sekarang
-                        </a>
-                        <a
-                            href="#cara-kerja"
-                            class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
-                        >
-                            Lihat Cara Kerja
-                        </a>
-                    </div>
-
-                    <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-500">
-                        <span class="flex items-center gap-1.5">
-                            <svg class="h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                            Bukan diagnosis medis pasti
-                        </span>
-                        <span class="flex items-center gap-1.5">
-                            <svg class="h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                            Mode demo Pasien & Konsultan
-                        </span>
-                    </div>
-                </div>
-
-                {{-- Right Interactive Triage Preview --}}
-                <div class="lg:col-span-6">
-                    <div class="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xl shadow-slate-200/60 sm:p-6">
-                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                            <div>
-                                <p class="text-xs font-bold text-slate-900">Simulasi Triase Interaktif</p>
-                                <p class="text-[11px] text-slate-500">Klik tingkat gejala untuk melihat respons sistem</p>
-                            </div>
-                            <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                                Demo Live
-                            </span>
-                        </div>
-
-                        {{-- Tabs --}}
-                        <div class="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1">
-                            <button
-                                type="button"
-                                onclick="setPreview('low')"
-                                id="tab-low"
-                                class="preview-tab rounded-lg bg-white px-2 py-2 text-xs font-semibold text-emerald-700 shadow-sm transition"
-                            >
-                                LOW
-                            </button>
-                            <button
-                                type="button"
-                                onclick="setPreview('medium')"
-                                id="tab-medium"
-                                class="preview-tab rounded-lg px-2 py-2 text-xs font-semibold text-slate-600 transition hover:text-slate-900"
-                            >
-                                MEDIUM
-                            </button>
-                            <button
-                                type="button"
-                                onclick="setPreview('high')"
-                                id="tab-high"
-                                class="preview-tab rounded-lg px-2 py-2 text-xs font-semibold text-slate-600 transition hover:text-slate-900"
-                            >
-                                HIGH (Red Flag)
-                            </button>
-                        </div>
-
-                        {{-- Chat Simulation Body --}}
-                        <div class="mt-4 space-y-3 rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                            <div class="flex items-center justify-between">
-                                <span id="sim-badge" class="rounded-full border border-emerald-200 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                                    LOW — Perawatan Mandiri
-                                </span>
-                                <span id="sim-status" class="text-[11px] font-semibold text-slate-500">
-                                    Status: AI_ASSISTED
-                                </span>
-                            </div>
-
-                            <div class="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-blue-600 px-4 py-2.5 text-xs leading-relaxed text-white shadow-sm">
-                                <p id="sim-user">Demam ringan dan badan agak lemas sejak pagi ini.</p>
-                            </div>
-
-                            <div class="mr-auto max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-700 shadow-sm">
-                                <span class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-blue-600">
-                                    CekSehat AI Preventif
-                                </span>
-                                <p id="sim-ai">
-                                    Istirahat cukup, perbanyak minum air putih, dan pantau suhu tubuh tiap 6 jam. Bila demam lebih dari 3 hari atau muncul sesak napas, segera periksa ke fasilitas kesehatan.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    {{-- Cara Kerja --}}
-    <section id="cara-kerja" class="border-y border-slate-200 bg-slate-50 py-20">
-        <div class="mx-auto max-w-6xl px-4 sm:px-6">
-            <div class="max-w-2xl">
-                <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Alur Sederhana</p>
-                <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Dari keluhan awal ke arahan tepat</h2>
-            </div>
-
-            <div class="mt-10 grid gap-6 md:grid-cols-3">
-                <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
-                    <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-sm font-extrabold text-blue-600">01</span>
-                    <h3 class="mt-4 text-base font-bold text-slate-900">Input Gejala</h3>
-                    <p class="mt-2 text-sm leading-relaxed text-slate-600">
-                        Tulis keluhan dengan bahasa sehari-hari atau gunakan tombol gejala cepat di ruang konsultasi.
-                    </p>
-                </div>
-
-                <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
-                    <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-sm font-extrabold text-blue-600">02</span>
-                    <h3 class="mt-4 text-base font-bold text-slate-900">Triase & Edukasi AI</h3>
-                    <p class="mt-2 text-sm leading-relaxed text-slate-600">
-                        Sistem mengecek kata kunci tanda bahaya secara deterministik di server sebelum AI menyusun panduan preventif.
-                    </p>
-                </div>
-
-                <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
-                    <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-sm font-extrabold text-blue-600">03</span>
-                    <h3 class="mt-4 text-base font-bold text-slate-900">Eskalasi Konsultan</h3>
-                    <p class="mt-2 text-sm leading-relaxed text-slate-600">
-                        Sesi berisiko otomatis ditandai <code>ESCALATED</code> agar konsultan bisa membalas hingga berstatus <code>RESOLVED</code>.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    {{-- Fitur Utama --}}
-    <section id="fitur" class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-        <div class="max-w-2xl">
-            <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Keunggulan</p>
-            <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Dirancang aman dan mudah digunakan</h2>
-        </div>
-
-        <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-blue-300">
-                <h3 class="text-sm font-bold text-slate-900">TriageService Server-Side</h3>
-                <p class="mt-2 text-xs leading-relaxed text-slate-600">
-                    Deteksi <em>red flags</em> tidak hanya mengandalkan AI, sehingga hasil urgensi tetap konsisten.
-                </p>
-            </div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-blue-300">
-                <h3 class="text-sm font-bold text-slate-900">Prompt Preventif Ketat</h3>
-                <p class="mt-2 text-xs leading-relaxed text-slate-600">
-                    Fokus pada edukasi, hidrasi, dan perawatan rumah—tanpa diagnosis pasti atau resep obat keras.
-                </p>
-            </div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-blue-300">
-                <h3 class="text-sm font-bold text-slate-900">2 Peran (Pasien & Konsultan)</h3>
-                <p class="mt-2 text-xs leading-relaxed text-slate-600">
-                    Riwayat pasien terisolasi aman; konsultan punya antrean khusus untuk membalas sesi eskalasi.
-                </p>
-            </div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-blue-300">
-                <h3 class="text-sm font-bold text-slate-900">Panduan Cepat Terintegrasi</h3>
-                <p class="mt-2 text-xs leading-relaxed text-slate-600">
-                    Daftar pencegahan dan tanda bahaya selalu tersedia tepat di samping area konsultasi.
-                </p>
-            </div>
-        </div>
-    </section>
-
-    {{-- Skala Triase --}}
-    <section id="tingkat-urgensi" class="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-        <div class="rounded-3xl border border-slate-200 bg-slate-50 p-6 sm:p-10">
-            <h2 class="text-2xl font-bold tracking-tight text-slate-900">Skala Triase CekSehat</h2>
-            <p class="mt-1.5 text-sm text-slate-600">Setiap keluhan dikelompokkan ke tiga tingkat perhatian agar pengguna tidak panik berlebihan atau menunda kondisi darurat.</p>
-
-            <div class="mt-6 grid gap-4 md:grid-cols-3">
-                <div class="rounded-2xl border border-emerald-200 bg-white p-5">
-                    <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">LOW</span>
-                    <h3 class="mt-3 text-sm font-bold text-slate-900">Perawatan Mandiri</h3>
-                    <p class="mt-1 text-xs text-slate-600">Keluhan ringan dengan fokus istirahat, hidrasi, dan pemantauan mandiri.</p>
-                </div>
-                <div class="rounded-2xl border border-amber-200 bg-white p-5">
-                    <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">MEDIUM</span>
-                    <h3 class="mt-3 text-sm font-bold text-slate-900">Pantau Ketat</h3>
-                    <p class="mt-1 text-xs text-slate-600">Gejala mulai perlu diwaspadai; sistem menyarankan konsultasi lanjutan.</p>
-                </div>
-                <div class="rounded-2xl border border-red-200 bg-white p-5">
-                    <span class="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">HIGH</span>
-                    <h3 class="mt-3 text-sm font-bold text-slate-900">Tanda Bahaya / IGD</h3>
-                    <p class="mt-1 text-xs text-slate-600">Terdeteksi <em>red flags</em>; segera ke IGD dan sesi otomatis masuk antrean eskalasi.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    {{-- CTA Footer --}}
-    <section class="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-        <div class="relative overflow-hidden rounded-3xl bg-blue-600 p-8 text-white shadow-lg shadow-blue-600/20 sm:p-12 md:flex md:items-center md:justify-between">
-            <div class="max-w-xl">
-                <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">Coba alur triase sekarang</h2>
-                <p class="mt-2 text-sm leading-relaxed text-blue-100">
-                    Masuk cepat dengan akun <strong>Demo Pasien</strong> atau <strong>Demo Konsultan</strong> untuk melihat seluruh alur dari input gejala sampai balasan konsultan.
-                </p>
-            </div>
+        <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
             <a
                 href="{{ route('consultation') }}"
-                class="mt-6 inline-flex items-center justify-center rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 md:mt-0"
+                class="rounded-full bg-slate-900 px-6 py-3 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-600"
             >
                 Buka Ruang Konsultasi
             </a>
+            <a
+                href="#layanan"
+                class="rounded-full border border-slate-300 bg-white/90 px-6 py-3 text-xs font-semibold text-slate-700 transition hover:bg-white"
+            >
+                Lihat Layanan
+            </a>
+        </div>
+
+        {{-- Interactive Framed Healthcare Preview --}}
+        <div id="preview" class="glass-frame mx-auto mt-12 max-w-5xl rounded-[2rem] border border-white/90 p-4 shadow-xl shadow-blue-950/5 sm:p-7">
+            <div class="rounded-[1.5rem] border border-slate-200/80 bg-white/95 p-5 text-left sm:p-7">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="h-2.5 w-2.5 rounded-full bg-blue-600"></span>
+                        <span class="text-xs font-bold tracking-tight text-slate-900">CekSehat Workspace</span>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 rounded-full bg-slate-100 p-1 text-[11px] font-semibold">
+                        <button type="button" onclick="setHeroMode('low')" id="hero-low" class="rounded-full bg-white px-3 py-1 text-emerald-700 shadow-sm">LOW</button>
+                        <button type="button" onclick="setHeroMode('medium')" id="hero-medium" class="rounded-full px-3 py-1 text-slate-600">MEDIUM</button>
+                        <button type="button" onclick="setHeroMode('high')" id="hero-high" class="rounded-full px-3 py-1 text-slate-600">HIGH</button>
+                    </div>
+                </div>
+
+                <div class="relative my-6 overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 via-white to-indigo-50 px-5 py-8 text-center">
+                    <div class="pointer-events-none absolute -left-10 -top-10 h-36 w-36 rounded-full bg-blue-400/20 blur-2xl"></div>
+                    <div class="pointer-events-none absolute -bottom-12 -right-10 h-40 w-40 rounded-full bg-indigo-400/20 blur-2xl"></div>
+
+                    <p class="relative text-[11px] font-bold uppercase tracking-[0.2em] text-blue-600">Simulasi Triase</p>
+                    <div class="relative mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">Healthcare</div>
+                    <p id="hero-desc" class="relative mx-auto mt-3 max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+                        Keluhan ringan seperti demam awal mendapat edukasi hidrasi, istirahat, dan jadwal pantau suhu tanpa panik berlebihan.
+                    </p>
+                </div>
+
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                        <div class="text-[11px] font-semibold text-slate-500">Level Aktif</div>
+                        <div id="hero-level" class="mt-1 text-sm font-bold text-emerald-700">LOW — Mandiri</div>
+                    </div>
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                        <div class="text-[11px] font-semibold text-slate-500">Status Sesi</div>
+                        <div id="hero-status" class="mt-1 text-sm font-bold text-slate-900">AI_ASSISTED</div>
+                    </div>
+                    <div class="flex items-center justify-between rounded-2xl border border-blue-200 bg-blue-600 p-4 text-white">
+                        <div>
+                            <div class="text-[11px] text-blue-100">Aksi Cepat</div>
+                            <div class="text-sm font-bold">Coba di App</div>
+                        </div>
+                        <a href="{{ route('consultation') }}" class="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+                            Masuk →
+                        </a>
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 
-    <footer class="border-t border-slate-200 py-8 text-center text-xs text-slate-500">
-        CekSehat Triage — Traspac Competition 2027
+    {{-- Services Grid (4x2) --}}
+    <section id="layanan" class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div class="text-center">
+            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Layanan & Modul Utama</h2>
+            <p class="mx-auto mt-2 max-w-xl text-xs text-slate-600 sm:text-sm">
+                Dirancang agar tetap berguna saat akses rumah sakit jauh maupun ketika butuh pendampingan lanjutan.
+            </p>
+        </div>
+
+        @php
+            $cards = [
+                ['title' => 'Triase Red Flag', 'desc' => 'Deteksi kata kunci darurat di sisi server untuk urgensi LOW, MEDIUM, dan HIGH.'],
+                ['title' => 'Edukasi AI Preventif', 'desc' => 'Panduan hidrasi, istirahat, dan pemantauan awal dengan batas aman non-diagnosis.'],
+                ['title' => 'Panduan Mandiri', 'desc' => 'Katalog 6 kondisi umum & dukungan rumah aman tanpa bergantung pada AI.'],
+                ['title' => 'Kit Darurat Lokal', 'desc' => 'Checklist perlengkapan P3K yang tersimpan otomatis di localStorage browser.'],
+                ['title' => 'Antrean Konsultan', 'desc' => 'Filter Semua, Antre, dan Selesai untuk membalas sesi ESCALATED hingga RESOLVED.'],
+                ['title' => 'Salin Ringkasan', 'desc' => 'Ekspor cepat catatan keluhan, level triase, dan balasan untuk dibawa ke faskes.'],
+                ['title' => 'Auth Terlindungi', 'desc' => 'Password hashing, rate limiting anti brute-force, regenerasi sesi, dan isolasi role.'],
+                ['title' => 'Riwayat Terpisah', 'desc' => 'Setiap akun pasien hanya mengakses riwayat miliknya sendiri.'],
+            ];
+        @endphp
+
+        <div class="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            @foreach ($cards as $card)
+                <div class="rounded-2xl border border-white/90 bg-white/90 p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200">
+                    <div class="flex items-center justify-between">
+                        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-blue-600">
+                            {{ $loop->iteration }}
+                        </span>
+                        <span class="text-slate-300">•</span>
+                    </div>
+                    <h3 class="mt-4 text-sm font-bold text-slate-900">{{ $card['title'] }}</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-slate-600">{{ $card['desc'] }}</p>
+                </div>
+            @endforeach
+        </div>
+    </section>
+
+    {{-- Alur Triase --}}
+    <section id="alur" class="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <div class="rounded-[2rem] border border-white/90 bg-white/85 p-6 shadow-sm sm:p-10">
+            <div class="grid gap-6 md:grid-cols-3">
+                <div>
+                    <span class="text-xs font-bold text-blue-600">01 / INPUT</span>
+                    <h3 class="mt-1 text-base font-bold text-slate-900">Catat Keluhan atau Pilih Katalog</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-slate-600">Gunakan chat Agent AI atau buka Panduan Mandiri saat sinyal terbatas.</p>
+                </div>
+                <div>
+                    <span class="text-xs font-bold text-blue-600">02 / EVALUASI</span>
+                    <h3 class="mt-1 text-base font-bold text-slate-900">Penilaian Urgensi & Red Flags</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-slate-600">Kondisi berisiko tinggi memunculkan peringatan IGD dan status ESCALATED.</p>
+                </div>
+                <div>
+                    <span class="text-xs font-bold text-blue-600">03 / TINDAK LANJUT</span>
+                    <h3 class="mt-1 text-base font-bold text-slate-900">Respons Konsultan & Ringkasan</h3>
+                    <p class="mt-1.5 text-xs leading-relaxed text-slate-600">Konsultan menutup sesi menjadi RESOLVED, dan ringkasan siap disalin.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- Footer --}}
+    <footer class="border-t border-slate-200/80 bg-white/85 backdrop-blur">
+        <div class="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-4 sm:px-6">
+            <div>
+                <div class="text-sm font-extrabold text-slate-900">CekSehat Triage</div>
+                <p class="mt-2 leading-relaxed text-slate-500">
+                    Edukasi awal & triase preventif untuk Traspac Competition 2027. Bukan pengganti diagnosis dokter.
+                </p>
+            </div>
+            <div>
+                <div class="font-bold text-slate-900">Navigasi</div>
+                <ul class="mt-2.5 space-y-1.5">
+                    <li><a href="{{ route('landing') }}" class="hover:text-blue-600">Beranda</a></li>
+                    <li><a href="{{ route('consultation') }}" class="hover:text-blue-600">Ruang Konsultasi</a></li>
+                    <li><a href="#layanan" class="hover:text-blue-600">Layanan</a></li>
+                </ul>
+            </div>
+            <div>
+                <div class="font-bold text-slate-900">Mode Kerja</div>
+                <ul class="mt-2.5 space-y-1.5">
+                    <li>Agent AI + TriageService</li>
+                    <li>Panduan Mandiri (Offline-Ready)</li>
+                    <li>Antrean Konsultan</li>
+                </ul>
+            </div>
+            <div>
+                <div class="font-bold text-slate-900">Kontak Darurat</div>
+                <p class="mt-2.5 text-slate-500">Kondisi gawat darurat: hubungi 119 atau menuju IGD terdekat.</p>
+            </div>
+        </div>
     </footer>
 
     <script>
-        const previews = {
+        const heroData = {
             low: {
-                badge: 'LOW — Perawatan Mandiri',
-                badgeClass: 'rounded-full border border-emerald-200 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800',
-                status: 'Status: AI_ASSISTED',
-                user: 'Demam ringan dan badan agak lemas sejak pagi ini.',
-                ai: 'Istirahat cukup, perbanyak minum air putih, dan pantau suhu tubuh tiap 6 jam. Bila demam lebih dari 3 hari atau muncul sesak napas, segera periksa ke fasilitas kesehatan.',
-                tabClass: 'text-emerald-700'
+                desc: 'Keluhan ringan seperti demam awal mendapat edukasi hidrasi, istirahat, dan jadwal pantau suhu tanpa panik berlebihan.',
+                level: 'LOW — Mandiri',
+                levelClass: 'mt-1 text-sm font-bold text-emerald-700',
+                status: 'AI_ASSISTED',
+                btnClass: 'rounded-full bg-white px-3 py-1 text-emerald-700 shadow-sm'
             },
             medium: {
-                badge: 'MEDIUM — Pantau Ketat',
-                badgeClass: 'rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800',
-                status: 'Status: ESCALATED',
-                user: 'Demam tinggi sudah 3 hari dan pusing berputar saat berdiri.',
-                ai: 'Perlu pemantauan ketat dan evaluasi medis. Jaga asupan cairan, catat suhu harian, dan pertimbangkan konsultasi langsung. Sesi ditandai ESCALATED agar konsultan dapat meninjau.',
-                tabClass: 'text-amber-700'
+                desc: 'Gejala mulai perlu dipantau ketat; sistem menyarankan evaluasi lanjutan dan menyiapkan catatan untuk konsultan.',
+                level: 'MEDIUM — Pantau Ketat',
+                levelClass: 'mt-1 text-sm font-bold text-amber-700',
+                status: 'ESCALATED',
+                btnClass: 'rounded-full bg-white px-3 py-1 text-amber-700 shadow-sm'
             },
             high: {
-                badge: 'HIGH — IGD / Eskalasi',
-                badgeClass: 'rounded-full border border-red-200 bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800',
-                status: 'Status: ESCALATED',
-                user: 'Sesak napas dan nyeri dada mendadak sejak 15 menit lalu.',
-                ai: 'Terdeteksi tanda bahaya (red flag). Jangan menunda pemeriksaan—segera menuju IGD atau hubungi layanan darurat terdekat. Sesi Anda otomatis diteruskan ke antrean konsultan.',
-                tabClass: 'text-red-700'
+                desc: 'Terdeteksi tanda bahaya (red flag). Prioritas utama adalah menuju IGD terdekat sambil meneruskan sesi ke antrean konsultan.',
+                level: 'HIGH — IGD / Eskalasi',
+                levelClass: 'mt-1 text-sm font-bold text-red-700',
+                status: 'ESCALATED',
+                btnClass: 'rounded-full bg-white px-3 py-1 text-red-700 shadow-sm'
             }
         };
 
-        function setPreview(level) {
-            const data = previews[level];
-            if (!data) return;
-
-            const badge = document.getElementById('sim-badge');
-            badge.textContent = data.badge;
-            badge.className = data.badgeClass;
-
-            document.getElementById('sim-status').textContent = data.status;
-            document.getElementById('sim-user').textContent = data.user;
-            document.getElementById('sim-ai').textContent = data.ai;
+        function setHeroMode(mode) {
+            const d = heroData[mode];
+            if (!d) return;
+            document.getElementById('hero-desc').textContent = d.desc;
+            const lvl = document.getElementById('hero-level');
+            lvl.textContent = d.level;
+            lvl.className = d.levelClass;
+            document.getElementById('hero-status').textContent = d.status;
 
             ['low', 'medium', 'high'].forEach((k) => {
-                const tab = document.getElementById('tab-' + k);
-                if (k === level) {
-                    tab.className = 'preview-tab rounded-lg bg-white px-2 py-2 text-xs font-semibold shadow-sm transition ' + data.tabClass;
-                } else {
-                    tab.className = 'preview-tab rounded-lg px-2 py-2 text-xs font-semibold text-slate-600 transition hover:text-slate-900';
-                }
+                const el = document.getElementById('hero-' + k);
+                el.className = k === mode ? d.btnClass : 'rounded-full px-3 py-1 text-slate-600';
             });
         }
     </script>

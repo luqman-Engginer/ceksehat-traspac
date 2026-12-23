@@ -31,15 +31,163 @@ class HealthConsultation extends Component
     public string $consultantReply = '';
     public string $queueFilter = 'ALL'; // 'ALL' | 'ESCALATED' | 'RESOLVED'
 
-    // Mode kerja: Agent AI vs Katalog Mandiri (tanpa AI)
-    public string $workspaceMode = 'agent'; // 'agent' | 'catalog'
+    // Mode kerja & sub-tab (dikelola Livewire agar tidak bentrok saat re-render)
+    public string $workspaceMode = 'agent'; // 'agent' | 'catalog' | 'account'
+    public string $agentTab = 'chat'; // 'chat' | 'queue' | 'guides'
+    public string $catalogTab = 'conditions'; // 'conditions' | 'kit'
+    public string $accountTab = 'profile'; // 'profile' | 'settings'
     public string $catalogSearch = '';
     public string $catalogUrgencyFilter = 'ALL'; // 'ALL' | 'LOW' | 'MEDIUM' | 'HIGH'
     public string $selectedConditionSlug = 'demam-ringan';
 
+    // Profil & Pengaturan user
+    public string $profileName = '';
+    public string $profileStatus = '';
+    public string $profileError = '';
+    public string $prefDefaultMode = 'agent'; // 'agent' | 'catalog'
+    public bool $prefRedFlagBanner = true;
+    public bool $prefIncludeTimestamps = true;
+    public string $currentPassword = '';
+    public string $newPassword = '';
+    public string $newPassword_confirmation = '';
+    public string $passwordStatus = '';
+    public string $passwordError = '';
+
+    public function mount(): void
+    {
+        if (Auth::check()) {
+            $this->hydrateUserAccountState();
+        }
+    }
+
+    private function hydrateUserAccountState(): void
+{
+    $user = Auth::user();
+    if (! $user) {
+        return;
+    }
+
+    $this->profileName = (string) $user->name;
+
+    $rawPrefs = session("ceksehat_prefs_{$user->id}", []);
+    $savedPrefs = is_array($rawPrefs) ? $rawPrefs : [];
+
+    $defaultMode = $savedPrefs['default_mode'] ?? 'agent';
+    $this->prefDefaultMode = in_array($defaultMode, ['agent', 'catalog'], true)
+        ? $defaultMode
+        : 'agent';
+    $this->prefRedFlagBanner = (bool) ($savedPrefs['red_flag_banner'] ?? true);
+    $this->prefIncludeTimestamps = (bool) ($savedPrefs['include_timestamps'] ?? true);
+
+    $this->workspaceMode = $this->prefDefaultMode;
+}
+
     public function setWorkspaceMode(string $mode): void
     {
-        $this->workspaceMode = in_array($mode, ['agent', 'catalog'], true) ? $mode : 'agent';
+        $this->workspaceMode = in_array($mode, ['agent', 'catalog', 'account'], true) ? $mode : 'agent';
+        if ($this->workspaceMode === 'account' && Auth::check()) {
+            $this->profileName = (string) Auth::user()->name;
+            $this->profileStatus = '';
+            $this->profileError = '';
+            $this->passwordStatus = '';
+            $this->passwordError = '';
+        }
+    }
+
+    public function setAccountTab(string $tab): void
+    {
+        $this->accountTab = in_array($tab, ['profile', 'settings'], true) ? $tab : 'profile';
+        $this->profileStatus = '';
+        $this->profileError = '';
+        $this->passwordStatus = '';
+        $this->passwordError = '';
+    }
+
+    public function saveProfile(): void
+    {
+        if (! Auth::check()) {
+            return;
+        }
+
+        $this->profileStatus = '';
+        $this->profileError = '';
+
+        $data = $this->validate([
+            'profileName' => ['required', 'string', 'min:2', 'max:100'],
+        ]);
+
+        $cleanName = trim($data['profileName']);
+
+        DB::table('users')
+            ->where('id', Auth::id())
+            ->update([
+                'name' => $cleanName,
+                'updated_at' => now(),
+            ]);
+
+        Auth::user()->name = $cleanName;
+        $this->profileStatus = 'Profil berhasil diperbarui.';
+    }
+
+    public function savePreferences(): void
+    {
+        if (! Auth::check()) {
+            return;
+        }
+
+        $this->profileStatus = '';
+        $this->profileError = '';
+
+        $defaultMode = in_array($this->prefDefaultMode, ['agent', 'catalog'], true) ? $this->prefDefaultMode : 'agent';
+
+        session()->put("ceksehat_prefs_{Auth::id()}", [
+            'default_mode' => $defaultMode,
+            'red_flag_banner' => (bool) $this->prefRedFlagBanner,
+            'include_timestamps' => (bool) $this->prefIncludeTimestamps,
+        ]);
+
+        $this->profileStatus = 'Preferensi pengaturan tersimpan.';
+    }
+
+    public function updatePassword(): void
+    {
+        if (! Auth::check()) {
+            return;
+        }
+
+        $this->passwordStatus = '';
+        $this->passwordError = '';
+
+        $this->validate([
+            'currentPassword' => ['required', 'string'],
+            'newPassword' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $userRow = DB::table('users')->where('id', Auth::id())->first();
+        if (! $userRow || ! Hash::check($this->currentPassword, $userRow->password)) {
+            $this->passwordError = 'Password saat ini tidak sesuai.';
+            return;
+        }
+
+        DB::table('users')
+            ->where('id', Auth::id())
+            ->update([
+                'password' => Hash::make($this->newPassword),
+                'updated_at' => now(),
+            ]);
+
+        $this->reset(['currentPassword', 'newPassword', 'newPassword_confirmation']);
+        $this->passwordStatus = 'Password berhasil diperbarui.';
+    }
+
+    public function setAgentTab(string $tab): void
+    {
+        $this->agentTab = in_array($tab, ['chat', 'queue', 'guides'], true) ? $tab : 'chat';
+    }
+
+    public function setCatalogTab(string $tab): void
+    {
+        $this->catalogTab = in_array($tab, ['conditions', 'kit'], true) ? $tab : 'conditions';
     }
 
     public function setCatalogUrgencyFilter(string $level): void
@@ -59,6 +207,7 @@ class HealthConsultation extends Component
     {
         $this->symptom = "Saya mengalami {$title}. Mohon panduan pencegahan awal dan tanda bahaya yang perlu diperhatikan.";
         $this->workspaceMode = 'agent';
+        $this->agentTab = 'chat';
     }
 
     public function switchAuthMode(string $mode): void
@@ -89,6 +238,7 @@ class HealthConsultation extends Component
 
         request()->session()->regenerate();
         $this->resetWorkspaceState();
+        $this->hydrateUserAccountState();
     }
 
     public function login(): void
@@ -118,6 +268,7 @@ class HealthConsultation extends Component
         RateLimiter::clear($key);
         request()->session()->regenerate();
         $this->resetWorkspaceState();
+        $this->hydrateUserAccountState();
     }
 
     public function register(): void
@@ -159,6 +310,7 @@ class HealthConsultation extends Component
         Auth::loginUsingId($userId);
         request()->session()->regenerate();
         $this->resetWorkspaceState();
+        $this->hydrateUserAccountState();
     }
 
     public function logout(): void
@@ -183,12 +335,26 @@ class HealthConsultation extends Component
             'queueFilter',
             'catalogSearch',
             'catalogUrgencyFilter',
+            'profileName',
+            'profileStatus',
+            'profileError',
+            'currentPassword',
+            'newPassword',
+            'newPassword_confirmation',
+            'passwordStatus',
+            'passwordError',
         ]);
         $this->workspaceMode = 'agent';
+        $this->agentTab = 'chat';
+        $this->catalogTab = 'conditions';
+        $this->accountTab = 'profile';
         $this->selectedConditionSlug = 'demam-ringan';
         $this->urgencyLevel = 'LOW';
         $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
         $this->status = 'AI_ASSISTED';
+        $this->prefDefaultMode = 'agent';
+        $this->prefRedFlagBanner = true;
+        $this->prefIncludeTimestamps = true;
     }
 
     public function setQuickSymptom(string $text): void
@@ -374,6 +540,7 @@ class HealthConsultation extends Component
         }
 
         $this->workspaceMode = 'agent';
+        $this->agentTab = 'chat';
         $this->consultationId = $consultation->id;
         $this->urgencyLevel = $consultation->urgency_level;
         $this->status = $consultation->status;
@@ -391,8 +558,10 @@ class HealthConsultation extends Component
 
         $consultations = collect();
         $queueCounts = ['ALL' => 0, 'ESCALATED' => 0, 'RESOLVED' => 0];
+        $userSessionCount = 0;
 
         if (Auth::check()) {
+            $userSessionCount = DB::table('consultations')->where('user_id', Auth::id())->count();
             $baseQuery = DB::table('consultations');
 
             if ($isConsultant) {
@@ -428,7 +597,8 @@ class HealthConsultation extends Component
             ];
             foreach ($messages as $m) {
                 $role = strtoupper($m->sender_role);
-                $lines[] = "[{$role}] {$m->content}";
+                $timePrefix = $this->prefIncludeTimestamps && ! empty($m->created_at) ? "[{$m->created_at}] " : '';
+                $lines[] = "{$timePrefix}[{$role}] {$m->content}";
             }
             $summaryText = implode("\n", $lines);
         }
@@ -474,6 +644,7 @@ class HealthConsultation extends Component
             'messages' => $messages,
             'isConsultant' => $isConsultant,
             'queueCounts' => $queueCounts,
+            'userSessionCount' => $userSessionCount,
             'summaryText' => $summaryText,
             'conditions' => $conditions,
             'activeCondition' => $activeCondition,
