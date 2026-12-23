@@ -31,8 +31,8 @@ class HealthConsultation extends Component
     public string $consultantReply = '';
     public string $queueFilter = 'ALL'; // 'ALL' | 'ESCALATED' | 'RESOLVED'
 
-    // Mode kerja & sub-tab (dikelola Livewire agar tidak bentrok saat re-render)
-    public string $workspaceMode = 'agent'; // 'agent' | 'catalog' | 'account'
+    // Mode kerja sejajar: 'agent' | 'catalog' | 'medications' | 'account'
+    public string $workspaceMode = 'agent';
     public string $agentTab = 'chat'; // 'chat' | 'queue' | 'guides'
     public string $catalogTab = 'conditions'; // 'conditions' | 'kit'
     public string $accountTab = 'profile'; // 'profile' | 'settings'
@@ -40,11 +40,15 @@ class HealthConsultation extends Component
     public string $catalogUrgencyFilter = 'ALL'; // 'ALL' | 'LOW' | 'MEDIUM' | 'HIGH'
     public string $selectedConditionSlug = 'demam-ringan';
 
+    // Tab khusus obat
+    public string $medSearch = '';
+    public string $selectedMedSlug = 'paracetamol';
+
     // Profil & Pengaturan user
     public string $profileName = '';
     public string $profileStatus = '';
     public string $profileError = '';
-    public string $prefDefaultMode = 'agent'; // 'agent' | 'catalog'
+    public string $prefDefaultMode = 'agent'; // 'agent' | 'catalog' | 'medications'
     public bool $prefRedFlagBanner = true;
     public bool $prefIncludeTimestamps = true;
     public string $currentPassword = '';
@@ -52,6 +56,12 @@ class HealthConsultation extends Component
     public string $newPassword_confirmation = '';
     public string $passwordStatus = '';
     public string $passwordError = '';
+
+    // Log Pemantauan Gejala Berkala (per konsultasi)
+    public string $vitalTemp = '';
+    public string $vitalPain = '';
+    public string $vitalNote = '';
+    public string $vitalStatus = '';
 
     public function mount(): void
     {
@@ -61,36 +71,79 @@ class HealthConsultation extends Component
     }
 
     private function hydrateUserAccountState(): void
-{
-    $user = Auth::user();
-    if (! $user) {
-        return;
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return;
+        }
+
+        $this->profileName = (string) $user->name;
+
+        $rawPrefs = session("ceksehat_prefs_{$user->id}", []);
+        $savedPrefs = is_array($rawPrefs) ? $rawPrefs : [];
+
+        $defaultMode = $savedPrefs['default_mode'] ?? 'agent';
+        $this->prefDefaultMode = in_array($defaultMode, ['agent', 'catalog', 'medications'], true)
+            ? $defaultMode
+            : 'agent';
+        $this->prefRedFlagBanner = (bool) ($savedPrefs['red_flag_banner'] ?? true);
+        $this->prefIncludeTimestamps = (bool) ($savedPrefs['include_timestamps'] ?? true);
+
+        $this->workspaceMode = $this->prefDefaultMode;
     }
 
-    $this->profileName = (string) $user->name;
+    public function addVitalLog(): void
+    {
+        if (! Auth::check() || ! $this->consultationId) {
+            return;
+        }
 
-    $rawPrefs = session("ceksehat_prefs_{$user->id}", []);
-    $savedPrefs = is_array($rawPrefs) ? $rawPrefs : [];
+        $this->vitalStatus = '';
 
-    $defaultMode = $savedPrefs['default_mode'] ?? 'agent';
-    $this->prefDefaultMode = in_array($defaultMode, ['agent', 'catalog'], true)
-        ? $defaultMode
-        : 'agent';
-    $this->prefRedFlagBanner = (bool) ($savedPrefs['red_flag_banner'] ?? true);
-    $this->prefIncludeTimestamps = (bool) ($savedPrefs['include_timestamps'] ?? true);
+        $this->validate([
+            'vitalTemp' => ['nullable', 'numeric', 'min:33', 'max:43'],
+            'vitalPain' => ['nullable', 'integer', 'min:0', 'max:10'],
+            'vitalNote' => ['nullable', 'string', 'max:200'],
+        ]);
 
-    $this->workspaceMode = $this->prefDefaultMode;
-}
+        if ($this->vitalTemp === '' && $this->vitalPain === '' && trim($this->vitalNote) === '') {
+            $this->vitalStatus = 'Isi minimal suhu, skala nyeri, atau catatan.';
+            return;
+        }
+
+        $key = "ceksehat_vitals_{$this->consultationId}";
+        $raw = session($key, []);
+        $logs = is_array($raw) ? $raw : [];
+
+        $logs[] = [
+            'time' => now()->format('d M H:i'),
+            'temp' => $this->vitalTemp !== '' ? number_format((float) $this->vitalTemp, 1) . '°C' : '-',
+            'pain' => $this->vitalPain !== '' ? "{$this->vitalPain}/10" : '-',
+            'note' => trim($this->vitalNote),
+        ];
+
+        session()->put($key, $logs);
+        $this->reset(['vitalTemp', 'vitalPain', 'vitalNote']);
+        $this->vitalStatus = 'Log pantauan tersimpan.';
+    }
 
     public function setWorkspaceMode(string $mode): void
     {
-        $this->workspaceMode = in_array($mode, ['agent', 'catalog', 'account'], true) ? $mode : 'agent';
+        $this->workspaceMode = in_array($mode, ['agent', 'catalog', 'medications', 'account'], true) ? $mode : 'agent';
         if ($this->workspaceMode === 'account' && Auth::check()) {
             $this->profileName = (string) Auth::user()->name;
             $this->profileStatus = '';
             $this->profileError = '';
             $this->passwordStatus = '';
             $this->passwordError = '';
+        }
+    }
+
+    public function selectMedication(string $slug): void
+    {
+        $exists = collect(HomeCareCatalog::medications())->contains('slug', $slug);
+        if ($exists) {
+            $this->selectedMedSlug = $slug;
         }
     }
 
@@ -138,9 +191,11 @@ class HealthConsultation extends Component
         $this->profileStatus = '';
         $this->profileError = '';
 
-        $defaultMode = in_array($this->prefDefaultMode, ['agent', 'catalog'], true) ? $this->prefDefaultMode : 'agent';
+        $defaultMode = in_array($this->prefDefaultMode, ['agent', 'catalog', 'medications'], true)
+            ? $this->prefDefaultMode
+            : 'agent';
 
-        session()->put("ceksehat_prefs_{Auth::id()}", [
+        session()->put('ceksehat_prefs_' . Auth::id(), [
             'default_mode' => $defaultMode,
             'red_flag_banner' => (bool) $this->prefRedFlagBanner,
             'include_timestamps' => (bool) $this->prefIncludeTimestamps,
@@ -205,7 +260,7 @@ class HealthConsultation extends Component
 
     public function consultConditionWithAgent(string $title): void
     {
-        $this->symptom = "Saya mengalami {$title}. Mohon panduan pencegahan awal dan tanda bahaya yang perlu diperhatikan.";
+        $this->symptom = "Saya mengalami {$title}. Mohon cara menghadapi gejala dan tanda bahaya yang perlu diperhatikan.";
         $this->workspaceMode = 'agent';
         $this->agentTab = 'chat';
     }
@@ -253,7 +308,7 @@ class HealthConsultation extends Component
         $normalizedEmail = Str::lower(trim($credentials['email']));
         $key = 'login:' . $normalizedEmail . '|' . request()->ip();
 
-        if (RateLimiter::tooManyHits($key, 5)) {
+        if (RateLimiter::tooManyAttempts($key, 5)) {
             $seconds = RateLimiter::availableIn($key);
             $this->authError = "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.";
             return;
@@ -278,7 +333,7 @@ class HealthConsultation extends Component
         $normalizedEmail = Str::lower(trim($this->email));
         $key = 'register:' . $normalizedEmail . '|' . request()->ip();
 
-        if (RateLimiter::tooManyHits($key, 5)) {
+        if (RateLimiter::tooManyAttempts($key, 5)) {
             $seconds = RateLimiter::availableIn($key);
             $this->authError = "Terlalu banyak percobaan daftar. Coba lagi dalam {$seconds} detik.";
             return;
@@ -335,6 +390,7 @@ class HealthConsultation extends Component
             'queueFilter',
             'catalogSearch',
             'catalogUrgencyFilter',
+            'medSearch',
             'profileName',
             'profileStatus',
             'profileError',
@@ -343,12 +399,17 @@ class HealthConsultation extends Component
             'newPassword_confirmation',
             'passwordStatus',
             'passwordError',
+            'vitalTemp',
+            'vitalPain',
+            'vitalNote',
+            'vitalStatus',
         ]);
         $this->workspaceMode = 'agent';
         $this->agentTab = 'chat';
         $this->catalogTab = 'conditions';
         $this->accountTab = 'profile';
         $this->selectedConditionSlug = 'demam-ringan';
+        $this->selectedMedSlug = 'paracetamol';
         $this->urgencyLevel = 'LOW';
         $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
         $this->status = 'AI_ASSISTED';
@@ -367,6 +428,7 @@ class HealthConsultation extends Component
         $this->consultationId = null;
         $this->symptom = '';
         $this->consultantReply = '';
+        $this->vitalStatus = '';
         $this->urgencyLevel = 'LOW';
         $this->urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
         $this->status = 'AI_ASSISTED';
@@ -391,7 +453,14 @@ class HealthConsultation extends Component
             fn ($g) => "- {$g->title}: Pencegahan ({$g->prevention_steps}) | Red flags ({$g->red_flags})"
         )->implode("\n");
 
-        $aiReply = $aiAgent->generateGuidance($cleanSymptom, $urgency, $guidesContext);
+        $rawVitals = $this->consultationId ? session("ceksehat_vitals_{$this->consultationId}", []) : [];
+        $vitalLogs = is_array($rawVitals) ? $rawVitals : [];
+
+        $historyMessages = $this->consultationId
+            ? DB::table('messages')->where('consultation_id', $this->consultationId)->orderBy('id')->get()->all()
+            : [];
+
+        $aiReply = $aiAgent->generateGuidance($cleanSymptom, $urgency, $guidesContext, $vitalLogs, $historyMessages);
 
         $userId = Auth::id();
         $initialStatus = $urgency['should_escalate'] ? 'ESCALATED' : 'AI_ASSISTED';
@@ -587,14 +656,25 @@ class HealthConsultation extends Component
                 ->get()
             : collect();
 
+        $rawVitals = $this->consultationId ? session("ceksehat_vitals_{$this->consultationId}", []) : [];
+        $vitalLogs = is_array($rawVitals) ? $rawVitals : [];
+
         $summaryText = '';
         if ($this->consultationId && $messages->isNotEmpty()) {
             $lines = [
                 'Ringkasan Triase CekSehat',
+                'Pasien: ' . (Auth::user()->name ?? '-'),
                 "Level: {$this->urgencyLevel} ({$this->urgencyLabel})",
                 "Status: {$this->status}",
-                '---',
             ];
+            if (! empty($vitalLogs)) {
+                $lines[] = 'Log Pemantauan:';
+                foreach ($vitalLogs as $v) {
+                    $note = $v['note'] !== '' ? " — {$v['note']}" : '';
+                    $lines[] = "- [{$v['time']}] Suhu: {$v['temp']} | Nyeri: {$v['pain']}{$note}";
+                }
+            }
+            $lines[] = '---';
             foreach ($messages as $m) {
                 $role = strtoupper($m->sender_role);
                 $timePrefix = $this->prefIncludeTimestamps && ! empty($m->created_at) ? "[{$m->created_at}] " : '';
@@ -638,10 +718,24 @@ class HealthConsultation extends Component
             ]);
         }
 
+        $allMeds = HomeCareCatalog::medications();
+        $medKeyword = Str::lower(trim($this->medSearch));
+        $medications = array_values(array_filter($allMeds, function (array $med) use ($medKeyword): bool {
+            if ($medKeyword === '') {
+                return true;
+            }
+            $haystack = Str::lower($med['name'] . ' ' . $med['group'] . ' ' . $med['uses']);
+            return str_contains($haystack, $medKeyword);
+        }));
+
+        $activeMed = collect($medications)->firstWhere('slug', $this->selectedMedSlug)
+            ?? ($medications[0] ?? $allMeds[0]);
+
         return view('livewire.health-consultation', [
             'guides' => $guides,
             'consultations' => $consultations,
             'messages' => $messages,
+            'vitalLogs' => $vitalLogs,
             'isConsultant' => $isConsultant,
             'queueCounts' => $queueCounts,
             'userSessionCount' => $userSessionCount,
@@ -649,6 +743,8 @@ class HealthConsultation extends Component
             'conditions' => $conditions,
             'activeCondition' => $activeCondition,
             'conditionSummaryText' => $conditionSummaryText,
+            'medications' => $medications,
+            'activeMed' => $activeMed,
             'emergencyKit' => HomeCareCatalog::emergencyKit(),
         ]);
     }

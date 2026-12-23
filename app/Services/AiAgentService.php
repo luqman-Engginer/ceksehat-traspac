@@ -3,72 +3,113 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class AiAgentService
 {
-    public function generateGuidance(string $userMessage, array $urgency, string $guidesContext = ''): string
-    {
-        $systemPrompt = implode("\n", [
-            'Kamu adalah Asisten Kesehatan Preventif untuk edukasi awal masyarakat Indonesia.',
-            'Aturan ketat:',
-            '1. Jangan mendiagnosis penyakit secara pasti atau meresepkan obat keras.',
-            '2. Jelaskan kemungkinan umum secara tenang agar pengguna tidak panik berlebihan.',
-            '3. Berikan langkah pencegahan agar kondisi tidak memburuk dan perawatan awal aman di rumah.',
-            '4. Selalu ingatkan tanda bahaya (red flags) kapan harus ke dokter/IGD.',
-            '5. Gunakan bahasa Indonesia yang jelas, empatik, dan ringkas.',
-            $guidesContext !== '' ? "Referensi panduan internal:\n{$guidesContext}" : '',
-        ]);
+    public function generateGuidance(
+        string $symptom,
+        array $urgency,
+        string $guidesContext,
+        array $vitalLogs = [],
+        array $historyMessages = []
+    ): string {
+        $apiKey = (string) config('services.gemini.api_key', env('GEMINI_API_KEY', ''));
 
-        $apiKey = (string) env('AI_API_KEY', '');
-        $apiUrl = (string) env('AI_API_URL', 'https://api.groq.com/openai/v1/chat/completions');
-        $model = (string) env('AI_MODEL', 'llama-3.3-70b-versatile');
+        $vitalSummary = empty($vitalLogs)
+            ? 'Belum ada log vital.'
+            : collect($vitalLogs)->map(
+                fn ($v) => "- [{$v['time']}] Suhu: {$v['temp']}, Nyeri: {$v['pain']}, Catatan: {$v['note']}"
+            )->implode("\n");
 
-        if ($apiKey === '') {
-            return implode("\n\n", [
-                "Tingkat perhatian awal: {$urgency['label']}.",
-                "Untuk keluhan \"{$userMessage}\", mulai dengan istirahat cukup, minum air putih yang memadai, dan catat kapan gejala muncul.",
-                'Pencegahan: jaga pola tidur, makan teratur, dan hindari aktivitas berat saat tubuh kurang fit.',
-                'Segera cari pertolongan medis jika muncul sesak napas, nyeri dada, pingsan, atau gejala memburuk cepat.',
-                'Catatan: Informasi ini bersifat edukasi awal, bukan pengganti pemeriksaan dokter.',
-            ]);
-        }
+        $recentChat = empty($historyMessages)
+            ? 'Belum ada riwayat pesan sebelumnya.'
+            : collect($historyMessages)->take(-6)->map(
+                fn ($m) => strtoupper((string) $m->sender_role) . ': ' . (string) $m->content
+            )->implode("\n");
 
-        try {
-            $response = Http::timeout(20)
-                ->withToken($apiKey)
-                ->post($apiUrl, [
-                    'model' => $model,
-                    'temperature' => 0.3,
-                    'messages' => [
-                        ['role' => 'system', 'content' => $systemPrompt],
-                        [
-                            'role' => 'user',
-                            'content' => "Urgensi terdeteksi: {$urgency['level']}. Keluhan pengguna: {$userMessage}",
-                        ],
-                    ],
+        if ($apiKey !== '') {
+            try {
+                $model = (string) env('GEMINI_MODEL', 'gemini-2.5-flash');
+                $prompt = implode("\n\n", [
+                    'Kamu adalah CekSehat AI, asisten triase preventif berbahasa Indonesia. JANGAN mendiagnosis penyakit pasti.',
+                    'Format jawaban ringkas dengan bagian: 1) Penilaian Awal, 2) Langkah Menghadapi Gejala (0-24 jam), 3) Tanda Bahaya (Red Flags), 4) Pertanyaan Lanjutan.',
+                    "Urgensi server: {$urgency['level']} ({$urgency['label']})",
+                    "Keluhan terbaru: {$symptom}",
+                    "Log vital sesi:\n{$vitalSummary}",
+                    "Konteks percakapan terakhir:\n{$recentChat}",
+                    "Referensi panduan:\n{$guidesContext}",
                 ]);
 
-            if (! $response->successful()) {
-                return $this->fallbackReply($urgency, $userMessage);
+                $response = Http::timeout(15)->post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}",
+                    [
+                        'contents' => [
+                            ['parts' => [['text' => $prompt]]],
+                        ],
+                    ]
+                );
+
+                if ($response->successful()) {
+                    $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
+                    if (is_string($text) && trim($text) !== '') {
+                        return trim($text);
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('AiAgentService fallback triggered: ' . $e->getMessage());
             }
-
-            $content = data_get($response->json(), 'choices.0.message.content');
-
-            return is_string($content) && trim($content) !== ''
-                ? trim($content)
-                : $this->fallbackReply($urgency, $userMessage);
-        } catch (\Throwable) {
-            return $this->fallbackReply($urgency, $userMessage);
         }
+
+        return $this->buildStructuredFallback($symptom, $urgency, $vitalLogs);
     }
 
-    private function fallbackReply(array $urgency, string $userMessage): string
+    private function buildStructuredFallback(string $symptom, array $urgency, array $vitalLogs): string
     {
-        return implode("\n\n", [
-            "Tingkat perhatian awal: {$urgency['label']}.",
-            "Keluhan tercatat: \"{$userMessage}\". Utamakan istirahat, hidrasi, dan pemantauan suhu/gejala.",
-            'Segera ke fasilitas kesehatan terdekat bila muncul tanda bahaya seperti sesak napas, nyeri dada, pingsan, atau keluhan memburuk cepat.',
-            'Catatan: Informasi ini bersifat edukasi awal, bukan pengganti pemeriksaan dokter.',
-        ]);
+        $level = $urgency['level'] ?? 'LOW';
+        $lower = mb_strtolower($symptom);
+
+        $steps = match (true) {
+            str_contains($lower, 'demam') || str_contains($lower, 'panas') => [
+                'Minum air putih/elektrolit sedikit demi sedikit dan gunakan kompres hangat.',
+                'Pantau suhu tiap 4 jam; hindari selimut tebal saat menggigil.',
+            ],
+            str_contains($lower, 'diare') || str_contains($lower, 'mencret') => [
+                'Prioritaskan oralit/cairan rehidrasi tiap selesai BAB cair.',
+                'Pilih makanan lunak rendah minyak dan hindari susu/pedas sementara.',
+            ],
+            str_contains($lower, 'lambung') || str_contains($lower, 'ulu hati') || str_contains($lower, 'mual') => [
+                'Makan porsi kecil teratur, hindari rebahan langsung setelah makan.',
+                'Kurangi kopi, soda, dan makanan asam/pedas.',
+            ],
+            str_contains($lower, 'sesak') || str_contains($lower, 'dada') => [
+                'Hentikan aktivitas, duduk tegak, longgarkan pakaian, dan segera ke IGD/119.',
+            ],
+            default => [
+                'Istirahatkan tubuh, jaga hidrasi, dan catat durasi serta pemicu keluhan.',
+                'Gunakan tab Panduan Obat untuk cek aturan pakai aman jika perlu pereda gejala.',
+            ],
+        };
+
+        $vitalNote = '';
+        if (! empty($vitalLogs)) {
+            $last = end($vitalLogs);
+            $vitalNote = "\nData vital terakhir: Suhu {$last['temp']}, Nyeri {$last['pain']} ({$last['time']}).";
+        }
+
+        $followUp = match ($level) {
+            'HIGH' => 'Apakah nyeri menjalar, disertai pingsan, atau bibir/jari membiru? Segera ke IGD.',
+            'MEDIUM' => 'Sudah berapa lama keluhan berlangsung, dan apakah cairan masih bisa masuk tanpa muntah?',
+            default => 'Apakah ada gejala penyerta (ruam, batuk, nyeri lokal) dan berapa suhu terakhir Anda?',
+        };
+
+        $lines = [
+            "1) Penilaian Awal [{$level}]: {$urgency['label']}.{$vitalNote}",
+            "2) Cara Menghadapi Gejala:\n- " . implode("\n- ", $steps),
+            '3) Red Flags: Sesak berat, nyeri dada, pingsan, perdarahan, atau penurunan kesadaran -> segera ke IGD.',
+            "4) Pertanyaan Lanjutan: {$followUp}",
+        ];
+
+        return implode("\n", $lines);
     }
 }
