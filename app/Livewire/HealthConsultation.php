@@ -4,12 +4,8 @@ namespace App\Livewire;
 
 use App\Data\HomeCareCatalog;
 use App\Models\User;
-use App\Notifications\VerifyPendingEmailNotification;
 use App\Services\AiAgentService;
 use App\Services\TriageService;
-use App\Support\GmailRule;
-use Closure;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -26,14 +22,13 @@ class HealthConsultation extends Component
     public string $urgencyLabel = 'Keluhan Awal — Pencegahan & Perawatan Mandiri';
     public string $status = 'AI_ASSISTED';
 
-    public string $authMode = 'login'; // 'login' | 'register' | 'verify'
+    public string $authMode = 'login'; // 'login' | 'register'
     public string $name = '';
     public string $email = '';
     public string $password = '';
     public string $password_confirmation = '';
     public string $authError = '';
     public string $authNotice = '';
-    public string $unverifiedEmail = '';
 
     public string $consultantReply = '';
     public string $queueFilter = 'ALL'; // 'ALL' | 'ESCALATED' | 'RESOLVED'
@@ -64,12 +59,6 @@ class HealthConsultation extends Component
     public string $passwordStatus = '';
     public string $passwordError = '';
 
-    // Verifikasi & Ganti Gmail
-    public string $pendingEmailInput = '';
-    public string $emailChangePassword = '';
-    public string $emailChangeStatus = '';
-    public string $emailChangeError = '';
-
     // Log Pemantauan Gejala Berkala (per konsultasi)
     public string $vitalTemp = '';
     public string $vitalPain = '';
@@ -79,22 +68,6 @@ class HealthConsultation extends Component
     public function mount(): void
     {
         if (Auth::check()) {
-            $user = Auth::user();
-
-            // Guard ketat: akun yang belum verifikasi Gmail (kecuali demo konsultan bila perlu) tidak boleh masuk workspace
-            if ($user && ! $user->hasVerifiedEmail()) {
-                $pending = (string) $user->email;
-                Auth::logout();
-                request()->session()->invalidate();
-                request()->session()->regenerateToken();
-
-                $this->unverifiedEmail = $pending;
-                $this->email = $pending;
-                $this->authMode = 'verify';
-                $this->authError = 'Gmail Anda belum terverifikasi. Silakan cek kotak masuk/spam lalu klik link verifikasi sebelum login.';
-                return;
-            }
-
             $this->hydrateUserAccountState();
         }
     }
@@ -165,8 +138,6 @@ class HealthConsultation extends Component
             $this->profileError = '';
             $this->passwordStatus = '';
             $this->passwordError = '';
-            $this->emailChangeStatus = '';
-            $this->emailChangeError = '';
         }
     }
 
@@ -185,8 +156,6 @@ class HealthConsultation extends Component
         $this->profileError = '';
         $this->passwordStatus = '';
         $this->passwordError = '';
-        $this->emailChangeStatus = '';
-        $this->emailChangeError = '';
     }
 
     public function saveProfile(): void
@@ -213,127 +182,6 @@ class HealthConsultation extends Component
 
         Auth::user()->name = $cleanName;
         $this->profileStatus = 'Profil berhasil diperbarui.';
-    }
-
-    public function resendVerificationEmail(): void
-    {
-        $this->profileStatus = '';
-        $this->profileError = '';
-        $this->authNotice = '';
-        $this->authError = '';
-
-        // Bisa dipakai baik oleh user yang sedang login maupun yang tertahan di gate verifikasi
-        $user = Auth::user();
-        $targetEmail = '';
-
-        if (! $user) {
-            $targetEmail = GmailRule::normalize($this->unverifiedEmail !== '' ? $this->unverifiedEmail : $this->email);
-
-            if (! GmailRule::isValidGmail($targetEmail)) {
-                $this->authError = 'Masukkan alamat @gmail.com yang valid untuk mengirim ulang verifikasi.';
-                return;
-            }
-
-            $user = User::where('email', $targetEmail)->first();
-        } else {
-            $targetEmail = (string) $user->email;
-        }
-
-        if (! $user) {
-            $this->authNotice = 'Jika Gmail terdaftar dan belum terverifikasi, link baru akan dikirim.';
-            return;
-        }
-
-        if ($user->hasVerifiedEmail()) {
-            $msg = 'Gmail Anda sudah terverifikasi. Silakan langsung login.';
-            if (Auth::check()) {
-                $this->profileStatus = $msg;
-            } else {
-                $this->authNotice = $msg;
-                $this->authMode = 'login';
-            }
-            return;
-        }
-
-        $key = 'verify-resend:' . sha1($targetEmail . '|' . request()->ip());
-        if (RateLimiter::tooManyAttempts($key, 3)) {
-            $seconds = RateLimiter::availableIn($key);
-            $msg = "Terlalu sering kirim ulang. Tunggu {$seconds} detik.";
-            if (Auth::check()) {
-                $this->profileError = $msg;
-            } else {
-                $this->authError = $msg;
-            }
-            return;
-        }
-        RateLimiter::hit($key, 120);
-
-        $user->sendEmailVerificationNotification();
-        $successMsg = 'Link verifikasi baru telah dikirim ke ' . $user->email . '.';
-
-        if (Auth::check()) {
-            $this->profileStatus = $successMsg;
-        } else {
-            $this->authNotice = $successMsg;
-        }
-    }
-
-    public function requestEmailChange(): void
-    {
-        $this->emailChangeStatus = '';
-        $this->emailChangeError = '';
-
-        $user = Auth::user();
-        if (! $user) {
-            return;
-        }
-
-        $newGmail = GmailRule::normalize($this->pendingEmailInput);
-
-        $this->validate([
-            'pendingEmailInput' => ['required', 'string', 'max:255'],
-            'emailChangePassword' => ['required', 'string'],
-        ]);
-
-        if (! Hash::check($this->emailChangePassword, $user->password)) {
-            $this->emailChangeError = 'Password saat ini salah.';
-            return;
-        }
-
-        if (! GmailRule::isValidGmail($newGmail)) {
-            $this->emailChangeError = 'Email baru wajib menggunakan alamat @gmail.com yang valid.';
-            return;
-        }
-
-        if ($newGmail === GmailRule::normalize($user->email)) {
-            $this->emailChangeError = 'Gmail baru sama dengan Gmail yang sedang aktif.';
-            return;
-        }
-
-        $exists = User::where('email', $newGmail)
-            ->orWhere(function ($q) use ($newGmail, $user) {
-                $q->where('pending_email', $newGmail)->whereKeyNot($user->getKey());
-            })
-            ->exists();
-
-        if ($exists) {
-            $this->emailChangeError = 'Alamat Gmail tersebut sudah terdaftar atau sedang menunggu verifikasi.';
-            return;
-        }
-
-        $plainToken = Str::random(40);
-
-        $user->forceFill([
-            'pending_email' => $newGmail,
-            'pending_email_token' => $plainToken,
-            'pending_email_expires_at' => now()->addMinutes(30),
-        ])->save();
-
-        (new User())->forceFill(['email' => $newGmail])
-            ->notify(new VerifyPendingEmailNotification($newGmail, $plainToken));
-
-        $this->emailChangePassword = '';
-        $this->emailChangeStatus = "Link verifikasi dikirim ke {$newGmail}. Email aktif belum berubah sampai diverifikasi.";
     }
 
     public function savePreferences(): void
@@ -421,7 +269,7 @@ class HealthConsultation extends Component
 
     public function switchAuthMode(string $mode): void
     {
-        $this->authMode = in_array($mode, ['login', 'register', 'verify'], true) ? $mode : 'login';
+        $this->authMode = in_array($mode, ['login', 'register'], true) ? $mode : 'login';
         $this->authError = '';
         $this->authNotice = '';
         $this->resetValidation();
@@ -458,11 +306,11 @@ class HealthConsultation extends Component
         $this->authNotice = '';
 
         $credentials = $this->validate([
-            'email' => ['required', 'string', 'max:150'],
+            'email' => ['required', 'email', 'max:150'],
             'password' => ['required', 'string', 'min:6'],
         ]);
 
-        $normalizedEmail = GmailRule::normalize($credentials['email']);
+        $normalizedEmail = strtolower(trim($credentials['email']));
         $key = 'login:' . sha1($normalizedEmail . '|' . request()->ip());
 
         if (RateLimiter::tooManyAttempts($key, 5)) {
@@ -471,33 +319,9 @@ class HealthConsultation extends Component
             return;
         }
 
-        if (! GmailRule::isValidGmail($normalizedEmail)) {
-            RateLimiter::hit($key, 60);
-            $this->authError = 'Login wajib menggunakan akun @gmail.com yang valid.';
-            return;
-        }
-
         if (! Auth::attempt(['email' => $normalizedEmail, 'password' => $credentials['password']])) {
             RateLimiter::hit($key, 60);
             $this->authError = 'Email atau password tidak sesuai.';
-            return;
-        }
-
-        $user = Auth::user();
-
-        // BLOKIR LOGIN jika Gmail belum terverifikasi
-        if (! $user || ! $user->hasVerifiedEmail()) {
-            $unverified = $user?->email ?? $normalizedEmail;
-
-            Auth::logout();
-            request()->session()->invalidate();
-            request()->session()->regenerateToken();
-
-            $this->unverifiedEmail = $unverified;
-            $this->email = $unverified;
-            $this->password = '';
-            $this->authMode = 'verify';
-            $this->authError = 'Akun belum terverifikasi. Cek inbox/spam Gmail Anda lalu klik link verifikasi sebelum login.';
             return;
         }
 
@@ -512,7 +336,7 @@ class HealthConsultation extends Component
         $this->authError = '';
         $this->authNotice = '';
 
-        $normalizedEmail = GmailRule::normalize($this->email);
+        $normalizedEmail = strtolower(trim($this->email));
         $key = 'register:' . sha1($normalizedEmail . '|' . request()->ip());
 
         if (RateLimiter::tooManyAttempts($key, 5)) {
@@ -525,17 +349,7 @@ class HealthConsultation extends Component
 
         $data = $this->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
-            'email' => [
-                'required',
-                'string',
-                'max:150',
-                'unique:users,email',
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! GmailRule::isValidGmail(GmailRule::normalize((string) $value))) {
-                        $fail('Pendaftaran wajib menggunakan alamat @gmail.com yang valid.');
-                    }
-                },
-            ],
+            'email' => ['required', 'email', 'max:150', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
@@ -550,16 +364,12 @@ class HealthConsultation extends Component
         }
 
         $user = User::create($payload);
-        event(new Registered($user));
-
         RateLimiter::clear($key);
 
-        // JANGAN Auth::login($user) sebelum Gmail terverifikasi
-        $this->reset(['name', 'password', 'password_confirmation']);
-        $this->unverifiedEmail = $normalizedEmail;
-        $this->email = $normalizedEmail;
-        $this->authMode = 'verify';
-        $this->authNotice = 'Akun berhasil dibuat. Silakan cek inbox/spam Gmail Anda dan klik link verifikasi sebelum bisa login.';
+        Auth::login($user);
+        request()->session()->regenerate();
+        $this->resetWorkspaceState();
+        $this->hydrateUserAccountState();
     }
 
     public function logout(): void
@@ -570,7 +380,6 @@ class HealthConsultation extends Component
         $this->resetWorkspaceState();
         $this->authError = '';
         $this->authNotice = '';
-        $this->unverifiedEmail = '';
         $this->authMode = 'login';
     }
 
@@ -596,10 +405,6 @@ class HealthConsultation extends Component
             'newPassword_confirmation',
             'passwordStatus',
             'passwordError',
-            'pendingEmailInput',
-            'emailChangePassword',
-            'emailChangeStatus',
-            'emailChangeError',
             'vitalTemp',
             'vitalPain',
             'vitalNote',

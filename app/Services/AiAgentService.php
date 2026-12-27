@@ -14,7 +14,8 @@ class AiAgentService
         array $vitalLogs = [],
         array $historyMessages = []
     ): string {
-        $apiKey = (string) config('services.gemini.api_key', env('GEMINI_API_KEY', ''));
+        $apiKey = trim((string) config('services.gemini.api_key', env('GEMINI_API_KEY', '')));
+        $isPlaceholder = $apiKey === '' || str_contains(strtoupper($apiKey), 'GANTI_DENGAN');
 
         $vitalSummary = empty($vitalLogs)
             ? 'Belum ada log vital.'
@@ -28,9 +29,9 @@ class AiAgentService
                 fn ($m) => strtoupper((string) $m->sender_role) . ': ' . (string) $m->content
             )->implode("\n");
 
-        if ($apiKey !== '') {
+        if (! $isPlaceholder) {
             try {
-                $model = (string) env('GEMINI_MODEL', 'gemini-2.5-flash');
+                $model = (string) config('services.gemini.model', env('GEMINI_MODEL', 'gemini-2.5-flash'));
                 $prompt = implode("\n\n", [
                     'Kamu adalah CekSehat AI, asisten triase preventif berbahasa Indonesia. JANGAN mendiagnosis penyakit pasti.',
                     'Format jawaban ringkas dengan bagian: 1) Penilaian Awal, 2) Langkah Menghadapi Gejala (0-24 jam), 3) Tanda Bahaya (Red Flags), 4) Pertanyaan Lanjutan.',
@@ -41,20 +42,30 @@ class AiAgentService
                     "Referensi panduan:\n{$guidesContext}",
                 ]);
 
-                $response = Http::timeout(15)->post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}",
-                    [
-                        'contents' => [
-                            ['parts' => [['text' => $prompt]]],
-                        ],
-                    ]
-                );
+                $response = Http::withHeaders([
+                    'x-goog-api-key' => $apiKey,
+                ])
+                    ->connectTimeout(5)
+                    ->timeout(15)
+                    ->post(
+                        "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent",
+                        [
+                            'contents' => [
+                                ['parts' => [['text' => $prompt]]],
+                            ],
+                        ]
+                    );
 
                 if ($response->successful()) {
                     $text = data_get($response->json(), 'candidates.0.content.parts.0.text');
                     if (is_string($text) && trim($text) !== '') {
                         return trim($text);
                     }
+                } else {
+                    Log::warning('AiAgentService non-200 response', [
+                        'status' => $response->status(),
+                        'model' => $model,
+                    ]);
                 }
             } catch (\Throwable $e) {
                 Log::warning('AiAgentService fallback triggered: ' . $e->getMessage());

@@ -10,25 +10,21 @@ Route::get('/', function () {
     return view('landing');
 })->name('landing');
 
-Route::get('/login', function () {
-    return view('auth.login', ['tab' => 'login']);
-})->middleware('guest')->name('login');
+Route::middleware('guest')->group(function () {
+    Route::get('/login', fn () => view('auth.login', ['tab' => 'login']))->name('login');
+    Route::get('/register', fn () => view('auth.login', ['tab' => 'register']))->name('register.form');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+    Route::post('/register', [AuthController::class, 'register'])->name('register');
+});
 
-Route::get('/register', function () {
-    return view('auth.login', ['tab' => 'register']);
-})->middleware('guest')->name('register.form');
+Route::middleware('auth')->group(function () {
+    Route::get('/konsultasi', HealthConsultation::class)->name('consultation');
 
-Route::post('/login', [AuthController::class, 'login'])->middleware('guest')->name('login.submit');
-Route::post('/register', [AuthController::class, 'register'])->middleware('guest')->name('register');
+    Route::post('/logout', function (Request $request) {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
-Route::get('/konsultasi', HealthConsultation::class)
-    ->middleware('auth')
-    ->name('consultation');
-
-Route::post('/logout', function (Request $request) {
-    Auth::logout();
-    $request->session()->invalidate();
-    $request->session()->regenerateToken();
-
-    return redirect()->route('landing');
-})->name('logout');
+        return redirect()->route('landing');
+    })->name('logout');
+});

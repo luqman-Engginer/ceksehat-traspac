@@ -45,18 +45,34 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
+        $normalizedEmail = strtolower(trim((string) $request->input('email')));
+        $request->merge(['email' => $normalizedEmail]);
+
+        $throttleKey = 'register:' . sha1($normalizedEmail . '|' . $request->ip());
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return back()->withErrors([
+                'email' => "Terlalu banyak percobaan daftar. Coba lagi dalam {$seconds} detik.",
+            ])->onlyInput('name', 'email');
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
 
+        RateLimiter::hit($throttleKey, 60);
+
         $user = User::create([
             'name' => trim($data['name']),
-            'email' => strtolower(trim($data['email'])),
+            'email' => $data['email'],
             'password' => Hash::make($data['password']),
         ]);
 
+        RateLimiter::clear($throttleKey);
         Auth::login($user);
         $request->session()->regenerate();
 
