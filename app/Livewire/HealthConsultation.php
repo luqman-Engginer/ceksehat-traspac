@@ -120,7 +120,9 @@ class HealthConsultation extends Component
         $logs[] = [
             'time' => now()->format('d M H:i'),
             'temp' => $this->vitalTemp !== '' ? number_format((float) $this->vitalTemp, 1) . '°C' : '-',
+            'temp_raw' => $this->vitalTemp !== '' ? (float) $this->vitalTemp : null,
             'pain' => $this->vitalPain !== '' ? "{$this->vitalPain}/10" : '-',
+            'pain_raw' => $this->vitalPain !== '' ? (int) $this->vitalPain : null,
             'note' => trim($this->vitalNote),
         ];
 
@@ -452,7 +454,6 @@ class HealthConsultation extends Component
         ]);
 
         $cleanSymptom = trim($this->symptom);
-        $urgency = $triage->evaluate($cleanSymptom);
 
         $guides = DB::table('health_guides')->get();
         $guidesContext = $guides->map(
@@ -466,6 +467,7 @@ class HealthConsultation extends Component
             ? DB::table('messages')->where('consultation_id', $this->consultationId)->orderBy('id')->get()->all()
             : [];
 
+        $urgency = $triage->evaluate($cleanSymptom);
         $aiReply = $aiAgent->generateGuidance($cleanSymptom, $urgency, $guidesContext, $vitalLogs, $historyMessages);
 
         $userId = Auth::id();
@@ -486,16 +488,26 @@ class HealthConsultation extends Component
                 ? 'ESCALATED'
                 : 'AI_ASSISTED';
 
+            $nextUrgency = ($existing->urgency_level === 'HIGH' || $urgency['level'] === 'HIGH')
+                ? 'HIGH'
+                : $urgency['level'];
+
             DB::table('consultations')
                 ->where('id', $existing->id)
                 ->update([
-                    'urgency_level' => $urgency['level'],
+                    'urgency_level' => $nextUrgency,
                     'status' => $nextStatus,
                     'updated_at' => now(),
                 ]);
 
             $targetId = $existing->id;
             $this->status = $nextStatus;
+            $this->urgencyLevel = $nextUrgency;
+            $this->urgencyLabel = match ($nextUrgency) {
+                'HIGH' => 'Segera ke Fasilitas Kesehatan / IGD',
+                'MEDIUM' => 'Pantau Ketat & Pertimbangkan Konsultasi',
+                default => $urgency['label'],
+            };
         } else {
             $targetId = DB::table('consultations')->insertGetId([
                 'user_id' => $userId,
@@ -508,6 +520,8 @@ class HealthConsultation extends Component
 
             $this->consultationId = $targetId;
             $this->status = $initialStatus;
+            $this->urgencyLevel = $urgency['level'];
+            $this->urgencyLabel = $urgency['label'];
         }
 
         DB::table('messages')->insert([
@@ -515,7 +529,7 @@ class HealthConsultation extends Component
                 'consultation_id' => $targetId,
                 'sender_role' => 'user',
                 'content' => $cleanSymptom,
-                'urgency_tag' => $urgency['level'],
+                'urgency_tag' => $this->urgencyLevel,
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
@@ -523,14 +537,12 @@ class HealthConsultation extends Component
                 'consultation_id' => $targetId,
                 'sender_role' => 'ai',
                 'content' => $aiReply,
-                'urgency_tag' => $urgency['level'],
+                'urgency_tag' => $this->urgencyLevel,
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
         ]);
 
-        $this->urgencyLevel = $urgency['level'];
-        $this->urgencyLabel = $urgency['label'];
         $this->symptom = '';
     }
 
@@ -626,6 +638,40 @@ class HealthConsultation extends Component
         };
     }
 
+    private function computeVitalTrend(array $vitalLogs): array
+    {
+        if (empty($vitalLogs)) {
+            return ['label' => 'Belum ada log', 'tone' => 'slate', 'latest' => null];
+        }
+
+        $latest = end($vitalLogs);
+        $prev = count($vitalLogs) >= 2 ? $vitalLogs[count($vitalLogs) - 2] : null;
+
+        $latestTemp = $latest['temp_raw'] ?? null;
+        $prevTemp = $prev['temp_raw'] ?? null;
+        $latestPain = $latest['pain_raw'] ?? null;
+        $prevPain = $prev['pain_raw'] ?? null;
+
+        if (($latestTemp !== null && $latestTemp >= 39.0) || ($latestPain !== null && $latestPain >= 7)) {
+            return ['label' => 'Perlu Waspada', 'tone' => 'red', 'latest' => $latest];
+        }
+
+        if ($prev !== null) {
+            $tempDelta = ($latestTemp !== null && $prevTemp !== null) ? ($latestTemp - $prevTemp) : 0.0;
+            $painDelta = ($latestPain !== null && $prevPain !== null) ? ($latestPain - $prevPain) : 0;
+
+            if ($tempDelta >= 0.5 || $painDelta >= 2) {
+                return ['label' => 'Cenderung Naik', 'tone' => 'amber', 'latest' => $latest];
+            }
+
+            if ($tempDelta <= -0.5 || $painDelta <= -2) {
+                return ['label' => 'Membaik', 'tone' => 'emerald', 'latest' => $latest];
+            }
+        }
+
+        return ['label' => 'Stabil', 'tone' => 'blue', 'latest' => $latest];
+    }
+
     public function render()
     {
         $guides = DB::table('health_guides')->orderBy('id')->get();
@@ -664,19 +710,37 @@ class HealthConsultation extends Component
 
         $rawVitals = $this->consultationId ? session("ceksehat_vitals_{$this->consultationId}", []) : [];
         $vitalLogs = is_array($rawVitals) ? $rawVitals : [];
+        $vitalTrend = $this->computeVitalTrend($vitalLogs);
+
+        $firstUserMessage = (string) ($messages->firstWhere('sender_role', 'user')->content ?? '-');
+        $activeConsultation = $this->consultationId
+            ? $consultations->firstWhere('id', $this->consultationId)
+            : null;
+        $sessionStartedAt = $activeConsultation->created_at ?? null;
+
+        $handoverCard = [
+            'chief_complaint' => mb_strimwidth($firstUserMessage, 0, 90, '...'),
+            'started_at' => $sessionStartedAt ? (string) $sessionStartedAt : 'Baru dimulai',
+            'latest_temp' => $vitalTrend['latest']['temp'] ?? '-',
+            'latest_pain' => $vitalTrend['latest']['pain'] ?? '-',
+            'trend_label' => $vitalTrend['label'],
+            'status' => $this->status,
+            'urgency' => $this->urgencyLevel,
+        ];
 
         $summaryText = '';
         if ($this->consultationId && $messages->isNotEmpty()) {
             $lines = [
-                'Ringkasan Triase CekSehat',
+                'KARTU SIAP BAWA FASKES — CEKSEHAT',
                 'Pasien: ' . (Auth::user()->name ?? '-'),
-                "Level: {$this->urgencyLevel} ({$this->urgencyLabel})",
-                "Status: {$this->status}",
+                "Keluhan Utama: {$handoverCard['chief_complaint']}",
+                "Urgensi & Status: {$this->urgencyLevel} ({$this->urgencyLabel}) | {$this->status}",
+                "Vital Terakhir: Suhu {$handoverCard['latest_temp']} | Nyeri {$handoverCard['latest_pain']} | Tren: {$handoverCard['trend_label']}",
             ];
             if (! empty($vitalLogs)) {
                 $lines[] = 'Log Pemantauan:';
                 foreach ($vitalLogs as $v) {
-                    $note = $v['note'] !== '' ? " — {$v['note']}" : '';
+                    $note = ($v['note'] ?? '') !== '' ? " — {$v['note']}" : '';
                     $lines[] = "- [{$v['time']}] Suhu: {$v['temp']} | Nyeri: {$v['pain']}{$note}";
                 }
             }
@@ -742,6 +806,8 @@ class HealthConsultation extends Component
             'consultations' => $consultations,
             'messages' => $messages,
             'vitalLogs' => $vitalLogs,
+            'vitalTrend' => $vitalTrend,
+            'handoverCard' => $handoverCard,
             'isConsultant' => $isConsultant,
             'queueCounts' => $queueCounts,
             'userSessionCount' => $userSessionCount,

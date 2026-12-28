@@ -40,4 +40,10 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
     ],
 
+    'ai' => [
+    'api_key' => env('AI_API_KEY'),
+    'url' => env('AI_API_URL', 'https://api.groq.com/openai/v1/chat/completions'),
+    'model' => env('AI_MODEL', 'llama-3.1-8b-instant'),
+],
+
 ];

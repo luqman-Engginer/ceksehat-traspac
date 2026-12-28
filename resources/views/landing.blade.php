@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>CekSehat Triage — Triase Preventif, Panduan Mandiri & Edukasi Obat</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body
@@ -140,18 +141,23 @@
                     <div class="text-xs font-bold uppercase tracking-wider text-[#4a7896]">Simulasi Cepat</div>
                     <h2 class="mt-1 text-xl font-extrabold text-slate-900">Cek Estimasi Urgensi Sebelum Masuk Chat</h2>
                 </div>
-                <span class="text-[11px] text-slate-500">Simulasi lokal di browser (bukan diagnosis medis)</span>
+                <div class="flex items-center gap-3">
+                    <span class="text-[11px] text-slate-500">Simulasi lokal di browser (bukan diagnosis medis)</span>
+                    <button type="button" @click="resetSimulator()" class="rounded-full border border-[#c7d8e5] px-3 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-[#eef4f9]">
+                        Reset
+                    </button>
+                </div>
             </div>
 
             <div class="mt-5 grid gap-5 lg:grid-cols-12">
                 <div class="space-y-4 lg:col-span-7">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700">Pilih Keluhan Utama</label>
+                        <label class="block text-xs font-bold text-slate-700">Preset Keluhan</label>
                         <div class="mt-2 flex flex-wrap gap-2">
                             <template x-for="preset in presets" :key="preset.label">
                                 <button
                                     type="button"
-                                    @click="symptomText = preset.text; redFlag = preset.redFlag"
+                                    @click="applyPreset(preset)"
                                     class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
                                     :class="symptomText === preset.text ? 'border-[#5f8fae] bg-[#eef4f9] text-[#2e5874]' : 'border-[#c7d8e5] bg-white text-slate-700 hover:bg-[#f4f8fb]'"
                                     x-text="preset.label"
@@ -160,34 +166,80 @@
                         </div>
                     </div>
 
+                    <div>
+                        <label for="sim-symptom" class="block text-xs font-bold text-slate-700">Deskripsi Keluhan</label>
+                        <textarea
+                            id="sim-symptom"
+                            rows="2"
+                            x-model="symptomText"
+                            placeholder="Contoh: pusing berdenyut, mual setelah makan, demam sejak malam..."
+                            class="mt-1.5 w-full rounded-2xl border border-[#b9cddc] bg-white px-4 py-2.5 text-sm focus:border-[#5f8fae] focus:outline-none"
+                        ></textarea>
+                    </div>
+
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
-                            <label class="block text-xs font-bold text-slate-700">Suhu Tubuh (°C)</label>
-                            <input type="number" step="0.1" x-model.number="temp" class="mt-1.5 w-full rounded-2xl border border-[#b9cddc] bg-white px-4 py-2.5 text-sm focus:border-[#5f8fae] focus:outline-none">
+                            <label for="sim-temp" class="block text-xs font-bold text-slate-700">Suhu Tubuh (°C)</label>
+                            <input
+                                id="sim-temp"
+                                type="number"
+                                step="0.1"
+                                min="34"
+                                max="42"
+                                x-model.number="temp"
+                                class="mt-1.5 w-full rounded-2xl border border-[#b9cddc] bg-white px-4 py-2.5 text-sm focus:border-[#5f8fae] focus:outline-none"
+                            >
                         </div>
-                        <label class="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-2.5 text-xs font-semibold text-red-800 sm:mt-6">
-                            <input type="checkbox" x-model="redFlag" class="h-4 w-4 rounded border-red-300 text-red-600">
-                            <span>Ada nyeri dada / sesak / pingsan</span>
-                        </label>
+                        <div>
+                            <div class="flex items-center justify-between text-xs font-bold text-slate-700">
+                                <label for="sim-pain">Skala Nyeri</label>
+                                <span class="rounded-full bg-[#eef4f9] px-2 py-0.5 text-[11px] text-[#2e5874]" x-text="painScale + '/10'"></span>
+                            </div>
+                            <input
+                                id="sim-pain"
+                                type="range"
+                                min="0"
+                                max="10"
+                                x-model.number="painScale"
+                                class="mt-3 w-full accent-[#5f8fae]"
+                            >
+                        </div>
                     </div>
+
+                    <label class="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-2.5 text-xs font-semibold text-red-800">
+                        <input type="checkbox" x-model="redFlag" class="h-4 w-4 rounded border-red-300 text-red-600">
+                        <span>Ada nyeri dada, sesak napas berat, pingsan, atau perdarahan</span>
+                    </label>
                 </div>
 
                 <div class="flex flex-col justify-between rounded-2xl border p-5 lg:col-span-5" :class="resultBoxClass()">
-                    <div>
+                    <div class="space-y-3">
                         <div class="flex items-center justify-between">
                             <span class="text-[11px] font-extrabold uppercase tracking-wider">Estimasi Level</span>
                             <span class="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-extrabold" x-text="urgencyLevel()"></span>
                         </div>
-                        <p class="mt-2.5 text-xs leading-relaxed" x-text="urgencyAdvice()"></p>
+                        <p class="text-xs font-medium leading-relaxed" x-text="urgencyAdvice()"></p>
+                        <div class="rounded-xl bg-white/75 p-3 text-[11px] leading-relaxed text-slate-700">
+                            <div class="font-bold text-slate-900">Fokus 0–24 Jam:</div>
+                            <div class="mt-0.5" x-text="quickAction()"></div>
+                        </div>
                     </div>
 
-                    <button
-                        type="button"
-                        @click="goToConsultation()"
-                        class="mt-4 w-full rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#5f8fae]"
-                    >
-                        Bawa Gejala ke Konsultasi →
-                    </button>
+                    <div class="mt-4 flex flex-col gap-2 sm:flex-row">
+                        <button
+                            type="button"
+                            @click="copySummary()"
+                            class="rounded-full border border-current/25 bg-white/85 px-4 py-2.5 text-xs font-bold transition hover:bg-white"
+                            x-text="copied ? 'Tersalin!' : 'Salin Ringkasan'"
+                        ></button>
+                        <button
+                            type="button"
+                            @click="goToConsultation()"
+                            class="flex-1 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#5f8fae]"
+                        >
+                            Bawa ke Konsultasi →
+                        </button>
+                    </div>
                 </div>
             </div>
         </section>
@@ -252,13 +304,15 @@
             return {
                 previewTab: 'agent',
                 openFaq: 0,
+                copied: false,
                 symptomText: 'Demam ringan dan badan lemas sejak pagi',
                 temp: 37.8,
+                painScale: 3,
                 redFlag: false,
                 presets: [
-                    { label: 'Demam Ringan', text: 'Demam ringan dan badan lemas sejak pagi', redFlag: false },
-                    { label: 'Diare Awal', text: 'Diare cair 3 kali sejak pagi, sedikit mual', redFlag: false },
-                    { label: 'Nyeri Dada / Sesak', text: 'Sesak napas dan nyeri dada mendadak', redFlag: true },
+                    { label: 'Demam Ringan', text: 'Demam ringan dan badan lemas sejak pagi', temp: 37.8, pain: 3, redFlag: false },
+                    { label: 'Diare Awal', text: 'Diare cair 3 kali sejak pagi, sedikit mual', temp: 37.5, pain: 4, redFlag: false },
+                    { label: 'Nyeri Dada / Sesak', text: 'Sesak napas dan nyeri dada mendadak', temp: 38.4, pain: 8, redFlag: true },
                 ],
                 previewData: {
                     agent: { title: 'Konsultasi Agent AI', tag: 'LIVE TRIAGE', desc: 'Menganalisis gejala dengan konteks log suhu/nyeri dan riwayat sesi.', points: ['Eskalasi antrean konsultan', 'Salin & Cetak / PDF', 'Fallback terstruktur'] },
@@ -271,9 +325,20 @@
                     { q: 'Apa bedanya Panduan Mandiri dan Panduan Obat?', a: 'Panduan Mandiri membahas penanganan non-obat (kompres, hidrasi, posisi), sedangkan Panduan Obat khusus aturan pakai, interaksi, dan peringatan obat.' },
                     { q: 'Bagaimana cara mencetak hasil konsultasi?', a: 'Di tab Chat & Triase, klik tombol Cetak / PDF untuk menyimpan ringkasan beserta log pemantauan.' },
                 ],
+                applyPreset(preset) {
+                    this.symptomText = preset.text;
+                    this.temp = preset.temp;
+                    this.painScale = preset.pain;
+                    this.redFlag = preset.redFlag;
+                },
+                resetSimulator() {
+                    this.applyPreset(this.presets[0]);
+                    this.copied = false;
+                },
                 urgencyLevel() {
-                    if (this.redFlag || this.temp >= 39.5) return 'HIGH';
-                    if (this.temp >= 38.2 || this.symptomText.toLowerCase().includes('diare')) return 'MEDIUM';
+                    const text = (this.symptomText || '').toLowerCase();
+                    if (this.redFlag || this.temp >= 39.5 || this.painScale >= 8) return 'HIGH';
+                    if (this.temp >= 38.2 || this.painScale >= 5 || text.includes('diare') || text.includes('muntah')) return 'MEDIUM';
                     return 'LOW';
                 },
                 resultBoxClass() {
@@ -288,8 +353,31 @@
                     if (lvl === 'MEDIUM') return 'Pantau cairan & suhu berkala; pertimbangkan eskalasi ke konsultan.';
                     return 'Dapat mulai dengan hidrasi, istirahat, dan catat log suhu di workspace.';
                 },
+                quickAction() {
+                    const text = (this.symptomText || '').toLowerCase();
+                    if (this.urgencyLevel() === 'HIGH') return 'Hentikan aktivitas, duduk tegak, dan siapkan riwayat obat untuk IGD.';
+                    if (text.includes('diare')) return 'Siapkan oralit/cairan elektrolit dan pilih makanan lunak rendah minyak.';
+                    if (this.temp >= 37.8) return 'Kompres hangat, minum bertahap, dan ukur ulang suhu tiap 4 jam.';
+                    return 'Catat durasi keluhan serta pemicu sebelum mulai sesi di /konsultasi.';
+                },
+                summaryPayload() {
+                    const cleanText = (this.symptomText || '').trim() || 'Keluhan awal';
+                    return `${cleanText} (Suhu ${this.temp || '-'}°C, Nyeri ${this.painScale}/10, Estimasi ${this.urgencyLevel()})`;
+                },
+                async copySummary() {
+                    const text = this.summaryPayload();
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        this.copied = true;
+                        setTimeout(() => (this.copied = false), 1800);
+                    } catch (_) {
+                        this.copied = false;
+                    }
+                },
                 goToConsultation() {
-                    sessionStorage.setItem('ceksehat_prefill_symptom', `${this.symptomText} (Suhu ${this.temp || '-'}°C)`);
+                    const payload = this.summaryPayload();
+                    sessionStorage.setItem('ceksehat_prefill_symptom', payload);
+                    localStorage.setItem('ceksehat_prefill_symptom', payload);
                     window.location.href = "{{ route('consultation') }}";
                 },
             };

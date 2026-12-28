@@ -32,9 +32,12 @@ class AuthController extends Controller
         if (! Auth::attempt(['email' => $email, 'password' => $credentials['password']])) {
             RateLimiter::hit($throttleKey, 60);
 
-            return back()->withErrors([
-                'email' => 'Email atau password tidak sesuai.',
-            ])->onlyInput('email');
+            return back()
+                ->with('show_register_cta', true)
+                ->withErrors([
+                    'email' => 'Email atau password tidak sesuai.',
+                ])
+                ->onlyInput('email');
         }
 
         RateLimiter::clear($throttleKey);
