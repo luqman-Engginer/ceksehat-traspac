@@ -473,6 +473,8 @@ class HealthConsultation extends Component
         $userId = Auth::id();
         $initialStatus = $urgency['should_escalate'] ? 'ESCALATED' : 'AI_ASSISTED';
 
+        $rank = ['LOW' => 1, 'MEDIUM' => 2, 'HIGH' => 3];
+
         if ($this->consultationId) {
             $existing = DB::table('consultations')
                 ->where('id', $this->consultationId)
@@ -484,13 +486,13 @@ class HealthConsultation extends Component
                 return;
             }
 
-            $nextStatus = $existing->status === 'ESCALATED' || $urgency['should_escalate']
-                ? 'ESCALATED'
-                : 'AI_ASSISTED';
+            $existingRank = $rank[$existing->urgency_level] ?? 1;
+            $incomingRank = $rank[$urgency['level']] ?? 1;
+            $nextUrgency = $incomingRank >= $existingRank ? $urgency['level'] : $existing->urgency_level;
 
-            $nextUrgency = ($existing->urgency_level === 'HIGH' || $urgency['level'] === 'HIGH')
-                ? 'HIGH'
-                : $urgency['level'];
+            $nextStatus = ($existing->status === 'ESCALATED' || $urgency['should_escalate'] || $nextUrgency === 'HIGH')
+                ? 'ESCALATED'
+                : $existing->status;
 
             DB::table('consultations')
                 ->where('id', $existing->id)
