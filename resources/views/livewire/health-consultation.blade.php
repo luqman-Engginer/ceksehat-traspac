@@ -3,6 +3,7 @@
     style="background: radial-gradient(circle at 80% 0%, #eef4f9 0%, #dce8f2 52%, #cfdce8 100%);"
     x-data="{
         toast: '',
+        showFaskesModal: false,
         showToast(msg) {
             this.toast = msg;
             setTimeout(() => { this.toast = ''; }, 2400);
@@ -20,12 +21,15 @@
         }
     }"
     x-init="consumePrefill()"
+    x-on:keydown.escape.window="showFaskesModal = false"
 >
     <style>
+        .print-only-card { display: none; }
         @media print {
             body { background: #fff !important; }
             header, aside, .no-print { display: none !important; }
             .print-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; background: #fff !important; }
+            .print-only-card { display: block !important; }
         }
     </style>
 
@@ -391,27 +395,53 @@
 
                                 <div class="no-print flex flex-wrap items-center gap-2">
                                     @if ($summaryText !== '')
+                                        <button type="button" @click="showFaskesModal = true" class="rounded-full border border-[#5f8fae] bg-[#5f8fae] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#4a7896]">Preview & Cetak Kartu</button>
                                         <button type="button" onclick="window.print()" class="rounded-full border border-[#b9cddc] bg-[#eef4f9] px-3.5 py-1.5 text-xs font-semibold text-[#3b6988] hover:bg-[#dce8f2]">Cetak / PDF</button>
                                         <button type="button" x-data="{ copied: false }" x-on:click="copyText(@js($summaryText), 'Kartu ringkasan disalin'); copied = true; setTimeout(() => copied = false, 2000)" class="rounded-full border border-[#b9cddc] bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-[#f4f8fb]"><span x-show="!copied">Salin Kartu Faskes</span><span x-show="copied" class="text-emerald-700">Tersalin</span></button>
                                     @endif
                                     @if (! $isConsultant)
                                         <button type="button" wire:click="newSession" class="rounded-full border border-[#b9cddc] bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-[#f4f8fb]">Sesi Baru</button>
                                     @endif
-                                    @if ($consultationId && $status !== 'ESCALATED' && ! $isConsultant)
+                                    @if ($consultationId && $status !== 'RESOLVED' && ! $isConsultant)
                                         <button type="button" wire:click="escalateConsultation" class="rounded-full bg-[#5f8fae] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#4a7896]">Eskalasi ke Konsultan</button>
                                     @endif
                                 </div>
                             </div>
 
+                            {{-- Kartu Khusus Cetak / PDF (muncul saat window.print()) --}}
+                            @if ($consultationId && $messages->isNotEmpty())
+                                <div class="print-only-card mt-4 overflow-hidden rounded-2xl border border-[#b9cddc] bg-white">
+                                    <div class="bg-[#5f8fae] px-5 py-3 text-sm font-extrabold tracking-wide text-white">
+                                        KARTU SIAP BAWA FASKES — CEKSEHAT
+                                    </div>
+                                    <div class="space-y-2 p-5 text-xs text-slate-800">
+                                        <div><strong>Pasien:</strong> {{ auth()->user()->name ?? '-' }}</div>
+                                        <div><strong>Keluhan Utama:</strong> {{ $handoverCard['chief_complaint'] }}</div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <strong>Urgensi & Status:</strong>
+                                            <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold {{ $badgeClass }}">{{ $urgencyLevel }}</span>
+                                            <span>({{ $urgencyLabel }}) | {{ $status }}</span>
+                                        </div>
+                                        <div><strong>Vital Terakhir:</strong> Suhu {{ $handoverCard['latest_temp'] }} | Nyeri {{ $handoverCard['latest_pain'] }} | Tren: {{ $handoverCard['trend_label'] }}</div>
+                                        <div class="mt-3 space-y-1.5 border-t border-slate-200 pt-3 font-mono text-[11px]">
+                                            @foreach ($messages as $m)
+                                                @php $ts = ($prefIncludeTimestamps && ! empty($m->created_at)) ? "[{$m->created_at}] " : ''; @endphp
+                                                <div>{{ $ts }}[{{ strtoupper($m->sender_role) }}] {{ $m->content }}</div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+
                             @if ($urgencyLevel === 'HIGH' && $prefRedFlagBanner)
-                                <div class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs leading-relaxed text-red-800">
+                                <div class="no-print mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs leading-relaxed text-red-800">
                                     <strong>Perhatian Tanda Bahaya:</strong> Segera menuju IGD atau hubungi 119, jangan hanya menunggu balasan pesan.
                                 </div>
                             @endif
 
                             {{-- Kartu Ringkasan Siap Bawa ke Faskes / IGD --}}
                             @if ($consultationId && $messages->isNotEmpty())
-                                <div class="mt-4 grid gap-2 rounded-2xl border border-[#c7d8e5] bg-[#f4f8fb] p-3.5 text-xs sm:grid-cols-4">
+                                <div class="no-print mt-4 grid gap-2 rounded-2xl border border-[#c7d8e5] bg-[#f4f8fb] p-3.5 text-xs sm:grid-cols-4">
                                     <div class="sm:col-span-2">
                                         <div class="text-[10px] font-bold uppercase text-slate-400">Keluhan Utama (Siap Bawa)</div>
                                         <div class="mt-0.5 truncate font-semibold text-slate-800">{{ $handoverCard['chief_complaint'] }}</div>
@@ -440,7 +470,7 @@
                                 x-data="{ count: {{ $messages->count() }} }"
                                 x-init="$el.scrollTop = $el.scrollHeight"
                                 x-effect="if ({{ $messages->count() }} !== count) { count = {{ $messages->count() }}; $nextTick(() => { $el.scrollTop = $el.scrollHeight; }); }"
-                                class="mt-4 h-[410px] space-y-3 overflow-y-auto rounded-2xl border border-[#c7d8e5] bg-[#f4f8fb]/85 p-4 sm:p-5"
+                                class="no-print mt-4 h-[410px] space-y-3 overflow-y-auto rounded-2xl border border-[#c7d8e5] bg-[#f4f8fb]/85 p-4 sm:p-5"
                             >
                                 @forelse ($messages as $msg)
                                     @php
@@ -467,7 +497,7 @@
                             </div>
 
                             @if ($consultationId)
-                                <div class="mt-4 rounded-2xl border border-[#c7d8e5] bg-[#f4f8fb] p-4">
+                                <div class="no-print mt-4 rounded-2xl border border-[#c7d8e5] bg-[#f4f8fb] p-4">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <div class="flex items-center gap-2">
                                             <span class="text-xs font-extrabold text-slate-800">Log Pemantauan Gejala ({{ count($vitalLogs) }})</span>
@@ -654,4 +684,113 @@
             </div>
         </div>
     </main>
+
+    {{-- Modal Preview & Cetak Kartu Siap Bawa Faskes --}}
+    @if ($consultationId && $messages->isNotEmpty())
+        @php
+            $modalBadgeClass = match ($urgencyLevel) {
+                'HIGH' => 'bg-red-50 text-red-700 border-red-200',
+                'MEDIUM' => 'bg-amber-50 text-amber-800 border-amber-200',
+                default => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            };
+        @endphp
+        <div
+            x-show="showFaskesModal"
+            x-transition
+            style="display: none;"
+            class="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+            <div class="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#c7d8e5] bg-white shadow-2xl">
+                <div class="flex items-center justify-between border-b border-slate-100 bg-[#f4f8fb] px-5 py-3.5">
+                    <div class="text-sm font-extrabold text-slate-900">Kartu Siap Bawa Faskes</div>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onclick="printFaskesCard()"
+                            class="rounded-full bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#5f8fae]"
+                        >
+                            Cetak Kartu
+                        </button>
+                        <button
+                            type="button"
+                            @click="showFaskesModal = false"
+                            class="rounded-full border border-[#b9cddc] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+
+                <div id="faskes-card-print" class="max-h-[75vh] overflow-y-auto p-5">
+                    <div class="card overflow-hidden rounded-2xl border border-[#b9cddc] bg-white">
+                        <div class="head bg-[#5f8fae] px-5 py-3 text-sm font-extrabold tracking-wide text-white">
+                            KARTU SIAP BAWA FASKES — CEKSEHAT
+                        </div>
+                        <div class="body space-y-2.5 p-5 text-xs text-slate-800">
+                            <div class="row"><strong>Pasien:</strong> {{ auth()->user()->name ?? '-' }}</div>
+                            <div class="row"><strong>Keluhan Utama:</strong> {{ $handoverCard['chief_complaint'] }}</div>
+                            <div class="row flex flex-wrap items-center gap-2">
+                                <strong>Urgensi & Status:</strong>
+                                <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold {{ $modalBadgeClass }}">{{ $urgencyLevel }}</span>
+                                <span>({{ $urgencyLabel }}) | {{ $status }}</span>
+                            </div>
+                            <div class="row"><strong>Vital Terakhir:</strong> Suhu {{ $handoverCard['latest_temp'] }} | Nyeri {{ $handoverCard['latest_pain'] }} | Tren: {{ $handoverCard['trend_label'] }}</div>
+
+                            @if (! empty($vitalLogs))
+                                <div class="log border-t border-slate-200 pt-2.5">
+                                    <strong>Log Pemantauan:</strong>
+                                    <ul class="mt-1 space-y-1 text-[11px] text-slate-700">
+                                        @foreach ($vitalLogs as $v)
+                                            <li>• [{{ $v['time'] }}] Suhu: {{ $v['temp'] }} | Nyeri: {{ $v['pain'] }}{{ ($v['note'] ?? '') !== '' ? ' — ' . $v['note'] : '' }}</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+
+                            <div class="log space-y-1.5 border-t border-slate-200 pt-3 font-mono text-[11px]">
+                                @foreach ($messages as $m)
+                                    @php $ts = ($prefIncludeTimestamps && ! empty($m->created_at)) ? "[{$m->created_at}] " : ''; @endphp
+                                    <div>{{ $ts }}[{{ strtoupper($m->sender_role) }}] {{ $m->content }}</div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <script>
+        function printFaskesCard() {
+            const card = document.getElementById('faskes-card-print');
+            if (!card) return;
+            const win = window.open('', '_blank', 'width=820,height=900');
+            if (!win) {
+                window.print();
+                return;
+            }
+            win.document.write(`
+                <!doctype html>
+                <html>
+                <head>
+                    <meta charset="utf-8">
+                    <title>Kartu Siap Bawa Faskes — CekSehat</title>
+                    <style>
+                        body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #0f172a; }
+                        .card { border: 1px solid #b9cddc; border-radius: 16px; overflow: hidden; }
+                        .head { background: #5f8fae; color: #fff; padding: 14px 20px; font-weight: 800; font-size: 14px; }
+                        .body { padding: 20px; font-size: 12px; line-height: 1.5; }
+                        .row { margin-bottom: 8px; }
+                        .log { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-family: ui-monospace, monospace; font-size: 11px; }
+                        .log div { margin-bottom: 6px; }
+                    </style>
+                </head>
+                <body>${card.innerHTML}</body>
+                </html>
+            `);
+            win.document.close();
+            win.focus();
+            setTimeout(() => { win.print(); win.close(); }, 250);
+        }
+    </script>
 </div>
